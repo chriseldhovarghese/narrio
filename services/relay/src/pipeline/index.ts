@@ -124,3 +124,67 @@ export {
   type PdfExportOptions,
   type PdfExportResult
 } from "./export/index.js";
+
+export {
+  modularizeNmd,
+  modularizer,
+  parseModularizerResponse,
+  validateModuleSlices,
+  type LlmModuleSlice,
+  type ModularizerInput,
+  type ModularizerOptions,
+  type ModularizerPromptInput,
+  type ModularizerResult
+} from "./modular/index.js";
+
+export {
+  writeModuleBridges,
+  generateModuleBridges,
+  parseBridgeWriterResponse,
+  validateModuleBridges,
+  type BridgeTextGenerator,
+  type BridgeWriterInput,
+  type BridgeWriterOptions
+} from "./modular/bridgeWriter.js";
+
+export {
+  formatTtsSsml,
+  formatModuleSsml,
+  extractModuleProseBlocks,
+  isValidSsml,
+  textContentFromSsml,
+  escapePlainTextForSsml,
+  type FormatTtsSsmlInput,
+  applyBracketDirective,
+  applyTagDirective,
+  escapeSsmlAttribute,
+  escapeSsmlText,
+  parseDirectiveToken,
+  renderBreak,
+  renderTextWithState,
+  sanitizeBreakTime,
+  sanitizeProsodyAttributes,
+  sanitizeVoiceName,
+  type FormatterState,
+  type ParsedDirective,
+  type ProsodyAttributes,
+  type SsmlMood
+} from "./tts/index.js";
+
+export {
+  buildGeminiTtsPrompt,
+  createGeminiTtsClient,
+  GeminiTtsClient,
+  type GeminiContentClient,
+  type GeminiGenerateContentRequest,
+  type GeminiTtsClientOptions,
+} from "./tts/geminiTts.js";
+
+export {
+  createTtsInputHash,
+  estimateSpeechDurationSec,
+  validateTtsRequest,
+  TTS_AUDIO_CONTENT_TYPE,
+  type TtsClient,
+  type TtsSynthesisResult
+} from "./tts/ttsClient.js";

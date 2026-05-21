@@ -1,0 +1,168 @@
+import { describe, expect, it, vi } from "vitest";
+import type { ModuleBridges, ModuleSpec, Story, TtsRequest } from "@narrio/shared";
+import {
+  renderPlaybackWindow,
+  runJourneyCardPipeline,
+  type JourneyCardStore,
+  type JourneyModuleRecord,
+  type JourneyStoryRecord
+} from "./journeyCardPipeline.js";
+
+class MemoryJourneyCardStore implements JourneyCardStore {
+  modules = new Map<string, JourneyModuleRecord>();
+  storyUpdates: Array<Record<string, unknown>> = [];
+  moduleUpdates: Array<{ moduleId: string; patch: Record<string, unknown> }> = [];
+
+  constructor(public story: JourneyStoryRecord | null) {}
+
+  async getStory(): Promise<JourneyStoryRecord | null> {
+    return this.story ? { ...this.story } : null;
+  }
+
+  async listModules(): Promise<JourneyModuleRecord[]> {
+    return [...this.modules.values()].sort((left, right) => left.order - right.order);
+  }
+
+  async createModule(_storyId: string, module: JourneyModuleRecord): Promise<void> {
+    this.modules.set(module.id, { ...module });
+  }
+
+  async updateModule(_storyId: string, moduleId: string, patch: Partial<JourneyModuleRecord>): Promise<void> {
+    const existing = this.modules.get(moduleId);
+    if (!existing) throw new Error(`Missing module ${moduleId}`);
+    this.modules.set(moduleId, { ...existing, ...patch });
+    this.moduleUpdates.push({ moduleId, patch });
+  }
+
+  async updateStory(_storyId: string, patch: Partial<JourneyStoryRecord>): Promise<void> {
+    if (!this.story) throw new Error("Missing story");
+    this.story = { ...this.story, ...patch };
+    this.storyUpdates.push(patch);
+  }
+}
+
+const story: JourneyStoryRecord = {
+  id: "story-1",
+  uid: "user-1",
+  status: "MODULARIZING",
+  title: "The Test Story",
+  synopsis: "A compact test story.",
+  finalNmd: "alpha beta gamma delta",
+  moduleCount: 0,
+  estimatedDurationSec: 0
+};
+
+describe("runJourneyCardPipeline", () => {
+  it("creates modules, renders the first three, and marks the story ready", async () => {
+    const store = new MemoryJourneyCardStore(story);
+    const renderAudio = vi.fn(async (request: TtsRequest) => ({
+      audioUrl: `https://audio.test/${request.moduleId}.mp3`,
+      audioStoragePath: `audio/${request.storyId}/${request.moduleId}.mp3`,
+      durationSec: 12,
+      hash: `hash-${request.moduleId}`
+    }));
+
+    const result = await runJourneyCardPipeline({
+      store,
+      storyId: story.id,
+      modularize: async () => makeSpecs(5),
+      writeBridges: async ({ module }) => makeBridges(module.order),
+      formatSsml: ({ moduleNmd, bridges }) => `<speak>${bridges.intro} ${moduleNmd} ${bridges.outro}</speak>`,
+      renderAudio,
+      now: () => new Date("2026-05-21T00:00:00.000Z")
+    });
+
+    expect(result.status).toBe("READY");
+    expect(result.moduleCount).toBe(5);
+    expect(result.renderedCount).toBe(3);
+    expect(store.story?.status).toBe("READY");
+    expect(renderAudio).toHaveBeenCalledTimes(3);
+
+    const modules = await store.listModules();
+    expect(modules).toHaveLength(5);
+    expect(modules.slice(0, 3).every((module) => module.status === "READY")).toBe(true);
+    expect(modules[3]?.status).toBe("PENDING");
+    expect(modules[0]?.audio?.url).toBe("https://audio.test/module-001.mp3");
+  });
+
+  it("skips stories that are not modularizing", async () => {
+    const store = new MemoryJourneyCardStore({ ...story, status: "READY" as Story["status"] });
+    const result = await runJourneyCardPipeline({ store, storyId: story.id });
+
+    expect(result.status).toBe("SKIPPED");
+    expect(store.modules.size).toBe(0);
+  });
+});
+
+describe("renderPlaybackWindow", () => {
+  it("renders the next playback window lazily", async () => {
+    const store = new MemoryJourneyCardStore({ ...story, status: "READY" });
+    for (const module of makeExistingModules(5)) store.modules.set(module.id, module);
+
+    const result = await renderPlaybackWindow({
+      store,
+      storyId: story.id,
+      currentModuleOrder: 2,
+      renderAudio: async (request) => ({
+        audioUrl: `https://audio.test/${request.moduleId}.mp3`,
+        audioStoragePath: `audio/${request.storyId}/${request.moduleId}.mp3`,
+        durationSec: 15,
+        hash: `hash-${request.moduleId}`
+      })
+    });
+
+    expect(result.renderedCount).toBe(2);
+    expect(store.modules.get("module-004")?.status).toBe("READY");
+    expect(store.modules.get("module-005")?.status).toBe("READY");
+  });
+});
+
+function makeSpecs(count: number): ModuleSpec[] {
+  return Array.from({ length: count }, (_, index) => ({
+    order: index + 1,
+    name: `Module ${index + 1}`,
+    summary: `Summary ${index + 1}`,
+    mood: "cozy",
+    characters: ["Pip"],
+    startNmdIndex: index,
+    endNmdIndex: index + 1,
+    bodyNmd: `body ${index + 1}`
+  }));
+}
+
+function makeBridges(order: number): ModuleBridges {
+  return {
+    intro: `Intro for module ${order}`,
+    outro: `Outro for module ${order}`
+  };
+}
+
+function makeExistingModules(count: number): JourneyModuleRecord[] {
+  return makeSpecs(count).map((spec) => ({
+    id: `module-${String(spec.order).padStart(3, "0")}`,
+    storyId: story.id,
+    order: spec.order,
+    name: spec.name,
+    summary: spec.summary,
+    mood: spec.mood,
+    characters: spec.characters,
+    startNmdIndex: spec.startNmdIndex,
+    endNmdIndex: spec.endNmdIndex,
+    bodyNmd: spec.bodyNmd,
+    bridges: makeBridges(spec.order),
+    ssmlScript: `<speak>${spec.bodyNmd}</speak>`,
+    audio:
+      spec.order <= 3
+        ? {
+            url: `https://audio.test/module-${spec.order}.mp3`,
+            storagePath: `audio/story-1/module-${spec.order}.mp3`,
+            hash: `hash-${spec.order}`,
+            durationSec: 12,
+            renderedAt: new Date("2026-05-21T00:00:00.000Z")
+          }
+        : null,
+    status: spec.order <= 3 ? "READY" : "PENDING",
+    voiceParams: null,
+    errorMessage: null
+  }));
+}

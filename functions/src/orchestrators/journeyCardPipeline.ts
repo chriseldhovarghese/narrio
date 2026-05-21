@@ -1,0 +1,473 @@
+import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import {
+  DEFAULT_VOICE_PARAMS,
+  type Module,
+  type ModuleAudio,
+  type ModuleBridges,
+  type ModuleSpec,
+  type ModuleStatus,
+  type Story,
+  type TtsRequest,
+  type TtsResponse,
+  type VoiceParams
+} from "@narrio/shared";
+import {
+  createGeminiTtsClient,
+  formatTtsSsml,
+  modularizeNmd,
+  writeModuleBridges,
+  type BridgeWriterInput,
+  type FormatTtsSsmlInput,
+  type ModularizerInput
+} from "@narrio/relay/pipeline";
+import { renderModuleAudio } from "../workers/renderModuleAudio.js";
+import {
+  DEFAULT_RENDER_WINDOW_SIZE,
+  firstWindowReady,
+  selectInitialRenderModules,
+  selectPlaybackTriggeredRenderModules
+} from "./slidingWindow.js";
+
+export interface JourneyStoryRecord {
+  id: string;
+  uid: string;
+  status: Story["status"];
+  title: string;
+  synopsis: string;
+  finalNmd: string;
+  moduleCount: number;
+  estimatedDurationSec: number;
+}
+
+export type JourneyModuleRecord = Pick<
+  Module,
+  | "id"
+  | "storyId"
+  | "order"
+  | "name"
+  | "summary"
+  | "mood"
+  | "characters"
+  | "startNmdIndex"
+  | "endNmdIndex"
+  | "bodyNmd"
+  | "bridges"
+  | "ssmlScript"
+  | "audio"
+  | "status"
+  | "voiceParams"
+  | "errorMessage"
+>;
+
+export interface JourneyCardStore {
+  getStory(storyId: string): Promise<JourneyStoryRecord | null>;
+  listModules(storyId: string): Promise<JourneyModuleRecord[]>;
+  createModule(storyId: string, module: JourneyModuleRecord): Promise<void>;
+  updateModule(
+    storyId: string,
+    moduleId: string,
+    patch: Partial<JourneyModuleRecord> & Record<string, unknown>
+  ): Promise<void>;
+  updateStory(storyId: string, patch: Partial<JourneyStoryRecord> & Record<string, unknown>): Promise<void>;
+}
+
+export interface RunJourneyCardPipelineOptions {
+  store: JourneyCardStore;
+  storyId: string;
+  modularize?: (input: ModularizerInput) => Promise<ModuleSpec[]>;
+  writeBridges?: (input: BridgeWriterInput) => Promise<ModuleBridges>;
+  formatSsml?: (input: FormatTtsSsmlInput) => string;
+  renderAudio?: (request: TtsRequest) => Promise<TtsResponse>;
+  voice?: VoiceParams;
+  renderWindowSize?: number;
+  now?: () => Date;
+}
+
+export interface RunJourneyCardPipelineResult {
+  storyId: string;
+  status: "SKIPPED" | "MODULARIZED" | "READY";
+  moduleCount: number;
+  renderedCount: number;
+}
+
+export interface RenderPlaybackWindowOptions {
+  store: JourneyCardStore;
+  storyId: string;
+  currentModuleOrder: number;
+  renderAudio?: (request: TtsRequest) => Promise<TtsResponse>;
+  renderWindowSize?: number;
+  now?: () => Date;
+}
+
+export function createFirestoreJourneyCardStore(firestore: Firestore): JourneyCardStore {
+  return {
+    async getStory(storyId) {
+      const snapshot = await firestore.collection("stories").doc(storyId).get();
+      if (!snapshot.exists) return null;
+      return normalizeStory(storyId, snapshot.data() ?? {});
+    },
+
+    async listModules(storyId) {
+      const snapshot = await firestore
+        .collection("stories")
+        .doc(storyId)
+        .collection("modules")
+        .orderBy("order", "asc")
+        .get();
+      return snapshot.docs.map((doc) => normalizeModule(doc.id, storyId, doc.data()));
+    },
+
+    async createModule(storyId, module) {
+      await firestore
+        .collection("stories")
+        .doc(storyId)
+        .collection("modules")
+        .doc(module.id)
+        .set({
+          ...module,
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp()
+        });
+    },
+
+    async updateModule(storyId, moduleId, patch) {
+      await firestore
+        .collection("stories")
+        .doc(storyId)
+        .collection("modules")
+        .doc(moduleId)
+        .set(
+          {
+            ...patch,
+            updatedAt: FieldValue.serverTimestamp()
+          },
+          { merge: true }
+        );
+    },
+
+    async updateStory(storyId, patch) {
+      await firestore.collection("stories").doc(storyId).set(
+        {
+          ...patch,
+          updatedAt: FieldValue.serverTimestamp()
+        },
+        { merge: true }
+      );
+    }
+  };
+}
+
+export async function runJourneyCardPipeline(
+  options: RunJourneyCardPipelineOptions
+): Promise<RunJourneyCardPipelineResult> {
+  const story = await options.store.getStory(options.storyId);
+  if (!story || story.status !== "MODULARIZING" || !story.finalNmd.trim()) {
+    return {
+      storyId: options.storyId,
+      status: "SKIPPED",
+      moduleCount: 0,
+      renderedCount: 0
+    };
+  }
+
+  let modules = await options.store.listModules(options.storyId);
+  if (modules.length === 0) {
+    modules = await createModulesForStory(story, options);
+  }
+
+  const renderCandidates = selectInitialRenderModules(
+    modules.map((module) => ({ id: module.id, order: module.order, status: module.status })),
+    options.renderWindowSize ?? DEFAULT_RENDER_WINDOW_SIZE
+  );
+  const renderedModules = await renderModulesById(new Set(renderCandidates.map((module) => module.id)), modules, options);
+  const latestModules = mergeRenderedModules(modules, renderedModules);
+
+  if (firstWindowReady(latestModules, options.renderWindowSize ?? DEFAULT_RENDER_WINDOW_SIZE)) {
+    await options.store.updateStory(options.storyId, {
+      status: "READY",
+      moduleCount: latestModules.length,
+      estimatedDurationSec: estimateStoryDuration(latestModules)
+    });
+    return {
+      storyId: options.storyId,
+      status: "READY",
+      moduleCount: latestModules.length,
+      renderedCount: renderedModules.length
+    };
+  }
+
+  await options.store.updateStory(options.storyId, {
+    moduleCount: latestModules.length,
+    estimatedDurationSec: estimateStoryDuration(latestModules)
+  });
+  return {
+    storyId: options.storyId,
+    status: "MODULARIZED",
+    moduleCount: latestModules.length,
+    renderedCount: renderedModules.length
+  };
+}
+
+export async function renderPlaybackWindow(
+  options: RenderPlaybackWindowOptions
+): Promise<{ storyId: string; renderedCount: number }> {
+  const modules = await options.store.listModules(options.storyId);
+  const candidates = selectPlaybackTriggeredRenderModules(
+    modules.map((module) => ({ id: module.id, order: module.order, status: module.status })),
+    options.currentModuleOrder,
+    options.renderWindowSize ?? DEFAULT_RENDER_WINDOW_SIZE
+  );
+  const rendered = await renderModulesById(new Set(candidates.map((module) => module.id)), modules, options);
+  return {
+    storyId: options.storyId,
+    renderedCount: rendered.length
+  };
+}
+
+async function createModulesForStory(
+  story: JourneyStoryRecord,
+  options: RunJourneyCardPipelineOptions
+): Promise<JourneyModuleRecord[]> {
+  const modularize = options.modularize ?? modularizeNmd;
+  const writeBridgesForModule = options.writeBridges ?? writeModuleBridges;
+  const formatSsmlForModule = options.formatSsml ?? formatTtsSsml;
+
+  const specs = await modularize({
+    storyId: story.id,
+    nmd: story.finalNmd
+  });
+
+  const modules: JourneyModuleRecord[] = [];
+  const previousSummaries: string[] = [];
+  const storyContext = [story.title, story.synopsis].filter(Boolean).join("\n\n");
+
+  for (const spec of specs) {
+    const bridges = await writeBridgesForModule({
+      module: spec,
+      previousModuleSummaries: previousSummaries,
+      storyContext
+    });
+    const ssmlScript = formatSsmlForModule({
+      moduleNmd: spec.bodyNmd,
+      bridges,
+      defaultVoice: DEFAULT_VOICE_PARAMS.voiceId
+    });
+    const module = buildModuleRecord(story.id, spec, bridges, ssmlScript, options.voice ?? DEFAULT_VOICE_PARAMS);
+    await options.store.createModule(story.id, module);
+    modules.push(module);
+    previousSummaries.push(spec.summary);
+  }
+
+  await options.store.updateStory(story.id, {
+    moduleCount: modules.length,
+    estimatedDurationSec: estimateStoryDuration(modules)
+  });
+
+  return modules;
+}
+
+async function renderModulesById(
+  moduleIds: ReadonlySet<string>,
+  modules: readonly JourneyModuleRecord[],
+  options: RunJourneyCardPipelineOptions
+): Promise<JourneyModuleRecord[]> {
+  const candidates = modules.filter((module) => moduleIds.has(module.id));
+  const rendered: JourneyModuleRecord[] = [];
+
+  await Promise.all(
+    candidates.map(async (module) => {
+      const next = await renderSingleModule(module, options);
+      rendered.push(next);
+    })
+  );
+
+  return rendered;
+}
+
+async function renderSingleModule(
+  module: JourneyModuleRecord,
+  options: RunJourneyCardPipelineOptions
+): Promise<JourneyModuleRecord> {
+  if (!module.ssmlScript) {
+    await options.store.updateModule(options.storyId, module.id, {
+      status: "STALE",
+      errorMessage: "Module has no SSML script to render."
+    });
+    return { ...module, status: "STALE", errorMessage: "Module has no SSML script to render." };
+  }
+
+  await options.store.updateModule(options.storyId, module.id, {
+    status: "RENDERING",
+    errorMessage: null
+  });
+
+  try {
+    const request: TtsRequest = {
+      ssml: module.ssmlScript,
+      voice: module.voiceParams ?? DEFAULT_VOICE_PARAMS,
+      storyId: options.storyId,
+      moduleId: module.id
+    };
+    const response = options.renderAudio
+      ? await options.renderAudio(request)
+      : await renderModuleAudio(request, { client: createGeminiTtsClient() });
+    const audio = buildModuleAudio(response, options.now?.() ?? new Date());
+    await options.store.updateModule(options.storyId, module.id, {
+      status: "READY",
+      audio,
+      errorMessage: null
+    });
+    return { ...module, status: "READY", audio, errorMessage: null };
+  } catch (caught) {
+    const message = caught instanceof Error ? caught.message : String(caught);
+    await options.store.updateModule(options.storyId, module.id, {
+      status: "STALE",
+      errorMessage: message
+    });
+    return { ...module, status: "STALE", errorMessage: message };
+  }
+}
+
+function buildModuleRecord(
+  storyId: string,
+  spec: ModuleSpec,
+  bridges: ModuleBridges,
+  ssmlScript: string,
+  voice: VoiceParams
+): JourneyModuleRecord {
+  return {
+    id: moduleIdForOrder(spec.order),
+    storyId,
+    order: spec.order,
+    name: spec.name,
+    summary: spec.summary,
+    mood: spec.mood,
+    characters: spec.characters,
+    startNmdIndex: spec.startNmdIndex,
+    endNmdIndex: spec.endNmdIndex,
+    bodyNmd: spec.bodyNmd,
+    bridges,
+    ssmlScript,
+    audio: null,
+    status: "PENDING",
+    voiceParams: voice,
+    errorMessage: null
+  };
+}
+
+function buildModuleAudio(response: TtsResponse, renderedAt: Date): ModuleAudio {
+  return {
+    url: response.audioUrl,
+    storagePath: response.audioStoragePath,
+    hash: response.hash,
+    durationSec: response.durationSec,
+    renderedAt,
+    ...(response.wordTimings ? { wordTimings: response.wordTimings } : {}),
+    ...(response.sentenceTimings ? { sentenceTimings: response.sentenceTimings } : {})
+  };
+}
+
+function mergeRenderedModules(
+  modules: readonly JourneyModuleRecord[],
+  renderedModules: readonly JourneyModuleRecord[]
+): JourneyModuleRecord[] {
+  const renderedById = new Map(renderedModules.map((module) => [module.id, module]));
+  return modules.map((module) => renderedById.get(module.id) ?? module);
+}
+
+function estimateStoryDuration(modules: readonly JourneyModuleRecord[]): number {
+  const renderedDuration = modules.reduce((total, module) => total + (module.audio?.durationSec ?? 0), 0);
+  if (renderedDuration > 0) return Math.ceil(renderedDuration);
+
+  const words = modules
+    .flatMap((module) => module.bodyNmd.split(/\s+/u))
+    .filter(Boolean).length;
+  return Math.max(30, Math.ceil((words / 150) * 60));
+}
+
+function moduleIdForOrder(order: number): string {
+  return `module-${String(order).padStart(3, "0")}`;
+}
+
+function normalizeStory(id: string, data: Record<string, unknown>): JourneyStoryRecord {
+  return {
+    id,
+    uid: String(data["uid"] ?? ""),
+    status: normalizeStoryStatus(data["status"]),
+    title: String(data["title"] ?? "Untitled Story"),
+    synopsis: String(data["synopsis"] ?? ""),
+    finalNmd: String(data["finalNmd"] ?? data["enrichedNmd"] ?? ""),
+    moduleCount: readNumber(data["moduleCount"]),
+    estimatedDurationSec: readNumber(data["estimatedDurationSec"] ?? data["estimatedDurationSeconds"])
+  };
+}
+
+function normalizeModule(id: string, storyId: string, data: Record<string, unknown>): JourneyModuleRecord {
+  return {
+    id,
+    storyId,
+    order: readNumber(data["order"]),
+    name: String(data["name"] ?? `Module ${readNumber(data["order"])}`),
+    summary: String(data["summary"] ?? ""),
+    mood: data["mood"] === "cozy" ? "cozy" : "neutral",
+    characters: Array.isArray(data["characters"])
+      ? data["characters"].filter((value): value is string => typeof value === "string")
+      : [],
+    startNmdIndex: readNumber(data["startNmdIndex"]),
+    endNmdIndex: readNumber(data["endNmdIndex"]),
+    bodyNmd: String(data["bodyNmd"] ?? ""),
+    bridges: isModuleBridges(data["bridges"]) ? data["bridges"] : null,
+    ssmlScript: typeof data["ssmlScript"] === "string" ? data["ssmlScript"] : null,
+    audio: isModuleAudio(data["audio"]) ? data["audio"] : null,
+    status: normalizeModuleStatus(data["status"]),
+    voiceParams: isVoiceParams(data["voiceParams"]) ? data["voiceParams"] : null,
+    errorMessage: typeof data["errorMessage"] === "string" ? data["errorMessage"] : null
+  };
+}
+
+function normalizeStoryStatus(value: unknown): Story["status"] {
+  if (value === "DRAFT" || value === "MODULARIZING" || value === "READY" || value === "FAILED" || value === "ARCHIVED") {
+    return value;
+  }
+  return "DRAFT";
+}
+
+function normalizeModuleStatus(value: unknown): ModuleStatus {
+  if (value === "PENDING" || value === "RENDERING" || value === "READY" || value === "STALE" || value === "FAILED") {
+    return value;
+  }
+  return "PENDING";
+}
+
+function readNumber(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function isModuleBridges(value: unknown): value is ModuleBridges {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { intro?: unknown }).intro === "string" &&
+    typeof (value as { outro?: unknown }).outro === "string"
+  );
+}
+
+function isModuleAudio(value: unknown): value is ModuleAudio {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { url?: unknown }).url === "string" &&
+    typeof (value as { storagePath?: unknown }).storagePath === "string" &&
+    typeof (value as { hash?: unknown }).hash === "string" &&
+    typeof (value as { durationSec?: unknown }).durationSec === "number"
+  );
+}
+
+function isVoiceParams(value: unknown): value is VoiceParams {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { voiceId?: unknown }).voiceId === "string" &&
+    typeof (value as { paceMultiplier?: unknown }).paceMultiplier === "number"
+  );
+}
