@@ -99,3 +99,28 @@ export {
   type ChatTurnResult,
   type RunChatTurnOptions
 } from "./chat.js";
+
+export {
+  retryWithBackoff,
+  isRetryableLlmError,
+  RetryExhaustedError,
+  type RetryOptions
+} from "./retry.js";
+
+export {
+  BudgetGuard,
+  BudgetExceededError,
+  DEFAULT_GEMINI_PRICING,
+  type BudgetGuardOptions,
+  type BudgetUsageSnapshot,
+  type BudgetCharge
+} from "./budget.js";
+
+export {
+  exportNmdToMarkdown,
+  exportNmdToPdf,
+  type MarkdownExportOptions,
+  type MarkdownExportResult,
+  type PdfExportOptions,
+  type PdfExportResult
+} from "./export/index.js";

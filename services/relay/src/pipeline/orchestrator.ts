@@ -1,8 +1,9 @@
-import { compileNmd, parseNmd, type CompileNmdResult, type NmdMood } from "@narrio/shared";
+import { compileNmd, parseNmd, type AgentEvent, type CompileNmdResult, type NmdMood } from "@narrio/shared";
 import { enrich, type EnricherInput, type EnricherOutput } from "./agents/enricher.js";
 import { structure, type StructurerInput, type StructurerOutput } from "./agents/structurer.js";
 import { validate, type ValidatorInput, type ValidatorOutput } from "./agents/validator.js";
 import { extractPdfText, type ExtractPdfTextOptions, type PdfExtractionResult } from "./extractors/pdf.js";
+import type { BudgetGuard } from "./budget.js";
 
 export type GenerationJobStatus =
   | "PENDING"
@@ -91,6 +92,14 @@ export interface RunTrackAGenerateOptions {
   chunkMaxCharacters?: number;
   maxStructurerReruns?: number;
   now?: () => Date;
+  /**
+   * Shared budget guard across all agent calls. Throws BudgetExceededError
+   * if cumulative token cost crosses the limit. Only applies when no
+   * `*Chunk` override is supplied (overrides handle their own budget).
+   */
+  budget?: BudgetGuard;
+  /** Stream of progress / retry / error events from each agent. */
+  onEvent?: (event: AgentEvent) => void;
 }
 
 export interface RunTrackAGenerateResult {
@@ -119,9 +128,16 @@ export async function runTrackAGenerate(
     });
   };
 
-  const structureFn = options.structureChunk ?? structure;
-  const validateFn = options.validateChunk ?? validate;
-  const enrichFn = options.enrichChunk ?? enrich;
+  const agentOpts = {
+    ...(options.budget ? { budget: options.budget } : {}),
+    ...(options.onEvent ? { onEvent: options.onEvent } : {})
+  };
+  const structureFn: (input: StructurerInput) => Promise<StructurerOutput> =
+    options.structureChunk ?? ((input) => structure(input, agentOpts));
+  const validateFn: (input: ValidatorInput) => Promise<ValidatorOutput> =
+    options.validateChunk ?? ((input) => validate(input, agentOpts));
+  const enrichFn: (input: EnricherInput) => Promise<EnricherOutput> =
+    options.enrichChunk ?? ((input) => enrich(input, agentOpts));
   const maxReruns = options.maxStructurerReruns ?? 2;
 
   const preferences: StructurerInput["preferences"] = {

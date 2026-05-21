@@ -1,5 +1,7 @@
-import { parseNmd, stripNarrioDirectives } from "@narrio/shared";
+import { parseNmd, stripNarrioDirectives, type AgentEvent } from "@narrio/shared";
 import { createVertexGeminiClient, type PipelineLlmClient } from "../llm/vertex.js";
+import { retryWithBackoff } from "../retry.js";
+import type { BudgetGuard } from "../budget.js";
 
 export type ValidatorDecision = "approve" | "auto_fix" | "rerun_structurer";
 
@@ -33,6 +35,9 @@ export interface ValidatorOutput {
 
 export interface ValidatorOptions {
   llm?: PipelineLlmClient;
+  budget?: BudgetGuard;
+  onEvent?: (event: AgentEvent) => void;
+  llmRetryAttempts?: number;
 }
 
 const VALIDATOR_PROMPT = `You are Narrio's Validator. You read a structured Narrio Markdown children's story and decide whether it's ready, fixable, or must be regenerated.
@@ -82,11 +87,25 @@ export async function validate(input: ValidatorInput, options: ValidatorOptions 
   }
 
   const prompt = buildValidatorPrompt(input);
-  const response = await llm.generateText({
-    model: "gemini-flash",
-    prompt,
-    temperature: 0.1,
-    maxOutputTokens: 4096
+  const response = await retryWithBackoff(
+    () =>
+      llm.generateText({
+        model: "gemini-flash",
+        prompt,
+        temperature: 0.1,
+        maxOutputTokens: 4096
+      }),
+    {
+      agentName: "validator",
+      maxAttempts: options.llmRetryAttempts ?? 3,
+      ...(options.onEvent ? { onRetry: options.onEvent } : {})
+    }
+  );
+  options.budget?.charge({
+    modelName: response.model,
+    inputTokens: response.inputTokens ?? Math.ceil(prompt.length / 4),
+    outputTokens: response.outputTokens ?? Math.ceil(response.text.length / 4),
+    agentName: "validator"
   });
 
   const parsed = parseValidatorResponse(response.text);

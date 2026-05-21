@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
-import { parseInlineContent } from "@narrio/shared";
+import { parseInlineContent, type AgentEvent } from "@narrio/shared";
 import { createVertexGeminiClient, type PipelineLlmClient } from "../llm/vertex.js";
+import { retryWithBackoff } from "../retry.js";
+import type { BudgetGuard } from "../budget.js";
 
 export interface EnricherInput {
   chunkText: string;
@@ -24,6 +26,9 @@ export interface EnricherOptions {
   llm?: PipelineLlmClient;
   promptTemplate?: string;
   maxAttempts?: number;
+  budget?: BudgetGuard;
+  onEvent?: (event: AgentEvent) => void;
+  llmRetryAttempts?: number;
 }
 
 interface ParsedEnricherResponse {
@@ -48,11 +53,25 @@ export async function enrich(input: EnricherInput, options: EnricherOptions = {}
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const prompt = buildEnricherPrompt(input, promptTemplate, retryReason);
-    const response = await llm.generateText({
-      model: "gemini-flash",
-      prompt,
-      temperature: 0.2,
-      maxOutputTokens: 4096
+    const response = await retryWithBackoff(
+      () =>
+        llm.generateText({
+          model: "gemini-flash",
+          prompt,
+          temperature: 0.2,
+          maxOutputTokens: 4096
+        }),
+      {
+        agentName: "enricher",
+        maxAttempts: options.llmRetryAttempts ?? 3,
+        ...(options.onEvent ? { onRetry: options.onEvent } : {})
+      }
+    );
+    options.budget?.charge({
+      modelName: response.model,
+      inputTokens: response.inputTokens ?? Math.ceil(prompt.length / 4),
+      outputTokens: response.outputTokens ?? Math.ceil(response.text.length / 4),
+      agentName: "enricher"
     });
 
     const parsed = parseEnricherResponse(response.text);

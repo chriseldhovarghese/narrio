@@ -1,5 +1,7 @@
-import { parseNmd } from "@narrio/shared";
+import { parseNmd, type AgentEvent } from "@narrio/shared";
 import { createVertexGeminiClient, type PipelineLlmClient } from "../llm/vertex.js";
+import { retryWithBackoff } from "../retry.js";
+import type { BudgetGuard } from "../budget.js";
 
 export interface StructurerInput {
   rawNarrative: string;
@@ -30,6 +32,9 @@ export interface StructurerOptions {
   llm?: PipelineLlmClient;
   maxAttempts?: number;
   rerunInstruction?: string;
+  budget?: BudgetGuard;
+  onEvent?: (event: AgentEvent) => void;
+  llmRetryAttempts?: number;
 }
 
 const DEFAULT_MAX_ATTEMPTS = 2;
@@ -66,11 +71,25 @@ export async function structure(
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const prompt = buildStructurerPrompt(input, retryReason);
-    const response = await llm.generateText({
-      model: "gemini-pro",
-      prompt,
-      temperature: 0.55,
-      maxOutputTokens: 8192
+    const response = await retryWithBackoff(
+      () =>
+        llm.generateText({
+          model: "gemini-pro",
+          prompt,
+          temperature: 0.55,
+          maxOutputTokens: 8192
+        }),
+      {
+        agentName: "structurer",
+        maxAttempts: options.llmRetryAttempts ?? 3,
+        ...(options.onEvent ? { onRetry: options.onEvent } : {})
+      }
+    );
+    options.budget?.charge({
+      modelName: response.model,
+      inputTokens: response.inputTokens ?? estimateTokens(prompt),
+      outputTokens: response.outputTokens ?? estimateTokens(response.text),
+      agentName: "structurer"
     });
 
     const parsed = parseStructurerResponse(response.text);
@@ -179,4 +198,9 @@ function countChapters(nmd: string): number {
 function countWords(nmd: string): number {
   const body = nmd.replace(/^---[\s\S]*?---/u, "");
   return body.split(/\s+/u).filter(Boolean).length;
+}
+
+/** Approx 4 chars / token — fallback when the provider doesn't return token counts. */
+function estimateTokens(text: string): number {
+  return Math.ceil(text.length / 4);
 }
