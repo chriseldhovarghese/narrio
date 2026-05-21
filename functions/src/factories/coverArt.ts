@@ -1,0 +1,143 @@
+import type { CoverArtRequest, CoverArtResult, Mood } from "@narrio/shared";
+
+export interface DefaultCoverArtOptions {
+  bucket?: CoverBucket;
+  now?: () => Date;
+}
+
+export interface RenderedDefaultCover {
+  svg: string;
+  storagePath: string;
+  contentType: "image/svg+xml";
+}
+
+interface CoverPalette {
+  background: string;
+  accent: string;
+  text: string;
+}
+
+interface CoverFile {
+  save(
+    body: string,
+    options: {
+      contentType: string;
+      resumable: false;
+      metadata: { cacheControl: string };
+    }
+  ): Promise<unknown>;
+  publicUrl?: () => string;
+  getSignedUrl?: (config: {
+    action: "read";
+    expires: string | number | Date;
+  }) => Promise<[string]>;
+}
+
+interface CoverBucket {
+  file(path: string): CoverFile;
+}
+
+const PALETTES: Record<Mood, CoverPalette> = {
+  cozy: { background: "#45331f", accent: "#d9a441", text: "#fff7e6" },
+  dramatic: { background: "#202632", accent: "#d14f3f", text: "#f8f4ee" },
+  whispered: { background: "#2f3d3f", accent: "#8fc4bf", text: "#f3fbfa" },
+  bedtime: { background: "#242944", accent: "#b8a7ff", text: "#f5f2ff" },
+  playful: { background: "#263d2f", accent: "#f2c94c", text: "#fff9df" },
+  ominous: { background: "#1f2427", accent: "#7c8a92", text: "#edf2f4" },
+  warm: { background: "#55342c", accent: "#f2a45d", text: "#fff3e8" },
+  calm: { background: "#263b46", accent: "#80c7d8", text: "#edf9fc" },
+  neutral: { background: "#30343b", accent: "#aeb6c2", text: "#f4f6f8" }
+};
+
+export function renderDefaultCoverArt(request: CoverArtRequest): RenderedDefaultCover {
+  const mood = request.mood ?? "neutral";
+  const palette = PALETTES[mood] ?? PALETTES.neutral;
+  const initial = getInitial(request.title);
+  const title = escapeXml(request.title.trim() || "Untitled Story");
+  const storagePath = `covers/${request.uid}/${request.storyId}.svg`;
+
+  const svg = [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1800" role="img" aria-label="${title} cover">`,
+    "  <defs>",
+    `    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">`,
+    `      <stop offset="0%" stop-color="${palette.background}"/>`,
+    `      <stop offset="100%" stop-color="${palette.accent}"/>`,
+    "    </linearGradient>",
+    "  </defs>",
+    `  <rect width="1200" height="1800" fill="url(#bg)"/>`,
+    `  <circle cx="960" cy="330" r="260" fill="${palette.text}" opacity="0.12"/>`,
+    `  <circle cx="245" cy="1430" r="310" fill="${palette.text}" opacity="0.10"/>`,
+    `  <text x="600" y="760" text-anchor="middle" font-family="Georgia, serif" font-size="420" font-weight="700" fill="${palette.text}">${escapeXml(initial)}</text>`,
+    `  <text x="600" y="1320" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="82" font-weight="700" fill="${palette.text}">${title}</text>`,
+    "</svg>"
+  ].join("\n");
+
+  return {
+    svg,
+    storagePath,
+    contentType: "image/svg+xml"
+  };
+}
+
+export async function createDefaultCoverArt(
+  request: CoverArtRequest,
+  options: DefaultCoverArtOptions = {}
+): Promise<CoverArtResult> {
+  const rendered = renderDefaultCoverArt(request);
+
+  if (!options.bucket) {
+    return {
+      imageUrl: svgToDataUri(rendered.svg),
+      storagePath: rendered.storagePath,
+      generator: "default-gradient",
+      inline: true
+    };
+  }
+
+  const file = options.bucket.file(rendered.storagePath) as CoverFile;
+  await file.save(rendered.svg, {
+    contentType: rendered.contentType,
+    resumable: false,
+    metadata: {
+      cacheControl: "public, max-age=31536000, immutable"
+    }
+  });
+
+  const imageUrl = await resolveCoverUrl(file, options.now?.() ?? new Date());
+  return {
+    imageUrl,
+    storagePath: rendered.storagePath,
+    generator: "default-gradient",
+    inline: false
+  };
+}
+
+function getInitial(title: string): string {
+  const match = title.trim().match(/[A-Za-z0-9]/u);
+  return (match?.[0] ?? "N").toUpperCase();
+}
+
+function svgToDataUri(svg: string): string {
+  return `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`;
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+}
+
+async function resolveCoverUrl(
+  file: Pick<CoverFile, "publicUrl" | "getSignedUrl">,
+  now: Date
+): Promise<string> {
+  if (file.publicUrl) return file.publicUrl();
+  if (!file.getSignedUrl) return "";
+
+  const expires = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
+  const [url] = await file.getSignedUrl({ action: "read", expires });
+  return url;
+}
