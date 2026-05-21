@@ -6,6 +6,7 @@
   "main": "dist/index.js",
   "scripts": {
     "build": "node build.mjs",
+    "smoke:phase2": "vitest run --config vitest.config.ts src/smoke/phase2Smoke.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "serve": "firebase emulators:start --only functions",
     "test": "vitest run --config vitest.config.ts"
