@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "verbatimModuleSyntax": true,
+    "baseUrl": ".",
+    "paths": {
+      "@narrio/shared": ["packages/shared/src/index.ts"],
+      "@narrio/shared/*": ["packages/shared/src/*"],
+      "@narrio/relay/pipeline": ["services/relay/src/pipeline/index.ts"],
+      "@narrio/relay/pipeline/*": ["services/relay/src/pipeline/*"]
+    }
+  }
+}

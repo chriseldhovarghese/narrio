@@ -1,0 +1,32 @@
+{
+  "name": "@narrio/functions",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "serve": "firebase emulators:start --only functions",
+    "test": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@narrio/relay": "workspace:*",
+    "@narrio/shared": "workspace:*",
+    "@google-cloud/vertexai": "^1.10.0",
+    "@google/genai": "^1.46.0",
+    "@google-cloud/vision": "^4.3.2",
+    "chardet": "^2.0.0",
+    "epub2": "^3.0.2",
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0",
+    "htmlparser2": "^9.1.0",
+    "openai": "^4.76.0",
+    "pdf-parse": "^1.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.24.0",
+    "vitest": "^3.0.0"
+  }
+}

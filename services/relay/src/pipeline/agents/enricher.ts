@@ -1,0 +1,259 @@
+import { readFile } from "node:fs/promises";
+import { parseInlineContent } from "@narrio/shared";
+import { createVertexGeminiClient, type PipelineLlmClient } from "../llm/vertex.js";
+
+export interface EnricherInput {
+  chunkText: string;
+  chapterContext: {
+    mood: string;
+    pace: number;
+    ambient: string | null;
+  };
+  previousChunkTail?: string;
+  characters: { name: string; voiceHint: string; description: string }[];
+  ageRange: string;
+}
+
+export interface EnricherOutput {
+  enrichedNmd: string;
+  characterMentions: string[];
+  expressionDensity: number;
+}
+
+export interface EnricherOptions {
+  llm?: PipelineLlmClient;
+  promptTemplate?: string;
+  maxAttempts?: number;
+}
+
+interface ParsedEnricherResponse {
+  enrichedNmd: string;
+  characterMentions: string[];
+}
+
+interface EnrichedValidation {
+  ok: boolean;
+  reason?: string;
+  directiveCount?: number;
+  sentenceCount?: number;
+}
+
+const defaultMaxAttempts = 2;
+
+export async function enrich(input: EnricherInput, options: EnricherOptions = {}): Promise<EnricherOutput> {
+  const llm = options.llm ?? createVertexGeminiClient();
+  const promptTemplate = options.promptTemplate ?? await loadEnricherPromptTemplate();
+  const maxAttempts = options.maxAttempts ?? defaultMaxAttempts;
+  let retryReason = "";
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const prompt = buildEnricherPrompt(input, promptTemplate, retryReason);
+    const response = await llm.generateText({
+      model: "gemini-flash",
+      prompt,
+      temperature: 0.2,
+      maxOutputTokens: 4096
+    });
+
+    const parsed = parseEnricherResponse(response.text);
+    if (!parsed) {
+      retryReason = "The prior response was not valid JSON with enrichedNmd and characterMentions.";
+      continue;
+    }
+
+    const validation = validateEnrichedNmd(input.chunkText, parsed.enrichedNmd);
+    if (!validation.ok) {
+      retryReason = validation.reason ?? "The prior response failed validation.";
+      continue;
+    }
+
+    return {
+      enrichedNmd: parsed.enrichedNmd,
+      characterMentions: deriveCharacterMentions(input, parsed),
+      expressionDensity: calculateExpressionDensity(validation.directiveCount ?? 0, validation.sentenceCount ?? 1)
+    };
+  }
+
+  return {
+    enrichedNmd: input.chunkText,
+    characterMentions: deriveCharacterMentions(input, { enrichedNmd: input.chunkText, characterMentions: [] }),
+    expressionDensity: 0
+  };
+}
+
+export function validateEnrichedNmd(originalChunkText: string, enrichedNmd: string): EnrichedValidation {
+  let nodes;
+
+  try {
+    nodes = parseInlineContent(enrichedNmd);
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error instanceof Error ? error.message : "Unable to parse enriched NMD."
+    };
+  }
+
+  const stripped = nodes
+    .filter((node) => node.type === "text")
+    .map((node) => node.value)
+    .join("");
+  const normalizedOriginal = normalizeLineEndings(originalChunkText);
+
+  if (stripped !== normalizedOriginal) {
+    return {
+      ok: false,
+      reason: "Prose preservation failed: stripping directives did not exactly match the input chunk."
+    };
+  }
+
+  const directiveCount = nodes.filter((node) => node.type === "directive").length;
+  const sentenceCount = countSentences(normalizedOriginal);
+
+  if (directiveCount > sentenceCount) {
+    return {
+      ok: false,
+      reason: `Directive density too high: ${directiveCount} directives for ${sentenceCount} sentences.`,
+      directiveCount,
+      sentenceCount
+    };
+  }
+
+  return {
+    ok: true,
+    directiveCount,
+    sentenceCount
+  };
+}
+
+export function parseEnricherResponse(raw: string): ParsedEnricherResponse | null {
+  const jsonText = extractJsonObject(raw);
+  if (!jsonText) return null;
+
+  try {
+    const parsed = JSON.parse(jsonText) as Partial<ParsedEnricherResponse>;
+    if (typeof parsed.enrichedNmd !== "string") return null;
+
+    return {
+      enrichedNmd: normalizeLineEndings(parsed.enrichedNmd),
+      characterMentions: Array.isArray(parsed.characterMentions)
+        ? parsed.characterMentions.filter((mention): mention is string => typeof mention === "string")
+        : []
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function buildEnricherPrompt(input: EnricherInput, promptTemplate: string, retryReason = ""): string {
+  return promptTemplate
+    .replaceAll("{{chapterContext}}", JSON.stringify(input.chapterContext, null, 2))
+    .replaceAll("{{charactersJson}}", JSON.stringify(input.characters, null, 2))
+    .replaceAll("{{previousChunkTail}}", input.previousChunkTail ?? "(none)")
+    .replaceAll("{{ageRange}}", input.ageRange)
+    .replaceAll("{{chunkText}}", input.chunkText)
+    .replaceAll("{{retryInstruction}}", retryReason ? `Retry because: ${retryReason}` : "");
+}
+
+export async function loadEnricherPromptTemplate(): Promise<string> {
+  try {
+    return await readFile(new URL("./enricher.prompt.md", import.meta.url), "utf8");
+  } catch {
+    return defaultEnricherPromptTemplate;
+  }
+}
+
+export const defaultEnricherPromptTemplate = `You are Narrio's Enricher agent.
+
+Task:
+Add sparse Narrio Markdown inline directives to the provided prose chunk. Do not rewrite, remove, reorder, paraphrase, or correct the prose. The prose must be byte-for-byte identical after all Narrio directives are stripped.
+
+Allowed directives:
+- [emotion: curious]
+- [whispering]
+- [laughing]
+- [excited]
+- [pace: 0.95] through [pace: 1.1]
+- [pitch: -2st] or [pitch: +2st]
+- [character: name]
+- [pause: short], [pause: medium], [pause: long], or [pause: 500ms]
+- [soundscape: rain]
+- Sentence boundary marker: ⎵
+
+Rules:
+- Return only JSON.
+- JSON shape: {"enrichedNmd":"...","characterMentions":["..."]}
+- Keep average directive density between 0.3 and 1.0 directives per sentence.
+- Prefer no more than one directive per sentence.
+- Place directives beside existing text without changing the text.
+- Do not add spaces for directives. Example: use [emotion: curious]Ember, not [emotion: curious] Ember.
+- If placing a directive between two existing words, keep only the original prose spacing.
+- Mention only characters that appear in the chunk.
+- Unknown directives are not useful; do not invent new directive names.
+
+Chapter context:
+{{chapterContext}}
+
+Known characters:
+{{charactersJson}}
+
+Previous chunk tail:
+{{previousChunkTail}}
+
+Age range:
+{{ageRange}}
+
+Clean prose chunk:
+{{chunkText}}
+
+{{retryInstruction}}`;
+
+function extractJsonObject(raw: string): string | null {
+  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)\s*```/u);
+  if (fenced?.[1]) return fenced[1].trim();
+
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start === -1 || end === -1 || end <= start) return null;
+
+  return raw.slice(start, end + 1);
+}
+
+function deriveCharacterMentions(input: EnricherInput, parsed: ParsedEnricherResponse): string[] {
+  const prose = stripInlineNodes(parsed.enrichedNmd).toLowerCase();
+  const requested = new Set(parsed.characterMentions.map((mention) => mention.toLowerCase()));
+  const mentions = new Set<string>();
+
+  for (const character of input.characters) {
+    const name = character.name.toLowerCase();
+    if (requested.has(name) || containsWholeWord(prose, name)) {
+      mentions.add(character.name);
+    }
+  }
+
+  return [...mentions];
+}
+
+function stripInlineNodes(value: string): string {
+  return parseInlineContent(value)
+    .filter((node) => node.type === "text")
+    .map((node) => node.value)
+    .join("");
+}
+
+function containsWholeWord(text: string, word: string): boolean {
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`\\b${escaped}\\b`, "iu").test(text);
+}
+
+function calculateExpressionDensity(directiveCount: number, sentenceCount: number): number {
+  return directiveCount / Math.max(1, sentenceCount);
+}
+
+function countSentences(value: string): number {
+  const matches = value.match(/[^.!?]+[.!?]+(?:["')\]]+)?/g);
+  return Math.max(1, matches?.length ?? 1);
+}
+
+function normalizeLineEndings(value: string): string {
+  return value.replace(/\r\n/g, "\n").trim();
+}

@@ -1,0 +1,422 @@
+import { compileNmd, parseNmd, type CompileNmdResult, type NmdMood } from "@narrio/shared";
+import { enrich, type EnricherInput, type EnricherOutput } from "./agents/enricher.js";
+import { structure, type StructurerInput, type StructurerOutput } from "./agents/structurer.js";
+import { validate, type ValidatorInput, type ValidatorOutput } from "./agents/validator.js";
+import { extractPdfText, type ExtractPdfTextOptions, type PdfExtractionResult } from "./extractors/pdf.js";
+
+export type GenerationJobStatus =
+  | "PENDING"
+  | "STRUCTURING"
+  | "VALIDATING"
+  | "EXTRACTING"
+  | "ENRICHING"
+  | "COMPILING"
+  | "EXPORTING"
+  | "PARSING"
+  | "DONE"
+  | "FAILED"
+  | "NEEDS_REVIEW";
+
+export interface GenerationJobSkeleton {
+  id: string;
+  uid: string;
+  track: "generate" | "import";
+  status: GenerationJobStatus;
+}
+
+export interface TrackBImportJob extends GenerationJobSkeleton {
+  track: "import";
+  fileName: string;
+  title?: string;
+  author?: string;
+  ageRange: string;
+  defaultVoice: string;
+  defaultPace: number;
+  defaultMood: NmdMood;
+  defaultSoundscape?: string;
+}
+
+export interface PipelineStatusEvent {
+  jobId: string;
+  status: GenerationJobStatus;
+  message: string;
+  createdAt: string;
+}
+
+export interface RunTrackBImportOptions {
+  job: TrackBImportJob;
+  file: Uint8Array;
+  extraction: ExtractPdfTextOptions;
+  enrichChunk?: (input: EnricherInput) => Promise<EnricherOutput>;
+  chunkMaxCharacters?: number;
+  now?: () => Date;
+}
+
+export interface RunTrackBImportResult {
+  job: TrackBImportJob;
+  extraction: PdfExtractionResult;
+  chunks: string[];
+  enrichedChunks: EnricherOutput[];
+  nmd: string;
+  compiled: CompileNmdResult;
+  events: PipelineStatusEvent[];
+}
+
+export function nextPipelineStatus(job: GenerationJobSkeleton): GenerationJobStatus {
+  if (job.track === "generate" && job.status === "PENDING") return "STRUCTURING";
+  if (job.track === "import" && job.status === "PENDING") return "EXTRACTING";
+  return job.status;
+}
+
+export interface TrackAGenerateJob extends GenerationJobSkeleton {
+  track: "generate";
+  ageRange: string;
+  defaultVoice: string;
+  defaultPace: number;
+  defaultMood: NmdMood;
+  defaultSoundscape?: string;
+  title?: string;
+  author?: string;
+}
+
+export interface RunTrackAGenerateOptions {
+  job: TrackAGenerateJob;
+  rawNarrative: string;
+  targetWordCount?: number;
+  chapterCount?: number;
+  mood?: string;
+  structureChunk?: (input: StructurerInput) => Promise<StructurerOutput>;
+  validateChunk?: (input: ValidatorInput) => Promise<ValidatorOutput>;
+  enrichChunk?: (input: EnricherInput) => Promise<EnricherOutput>;
+  chunkMaxCharacters?: number;
+  maxStructurerReruns?: number;
+  now?: () => Date;
+}
+
+export interface RunTrackAGenerateResult {
+  job: TrackAGenerateJob;
+  structuredNmd: string;
+  validation: ValidatorOutput;
+  enrichedNmd: string;
+  enrichedChunks: EnricherOutput[];
+  compiled: CompileNmdResult;
+  events: PipelineStatusEvent[];
+  needsReview: boolean;
+  rerunCount: number;
+}
+
+export async function runTrackAGenerate(
+  options: RunTrackAGenerateOptions
+): Promise<RunTrackAGenerateResult> {
+  const now = options.now ?? (() => new Date());
+  const events: PipelineStatusEvent[] = [];
+  const emit = (status: GenerationJobStatus, message: string) => {
+    events.push({
+      jobId: options.job.id,
+      status,
+      message,
+      createdAt: now().toISOString()
+    });
+  };
+
+  const structureFn = options.structureChunk ?? structure;
+  const validateFn = options.validateChunk ?? validate;
+  const enrichFn = options.enrichChunk ?? enrich;
+  const maxReruns = options.maxStructurerReruns ?? 2;
+
+  const preferences: StructurerInput["preferences"] = {
+    defaultVoice: options.job.defaultVoice,
+    defaultPace: options.job.defaultPace
+  };
+  if (options.job.title) preferences.title = options.job.title;
+  if (options.job.author) preferences.author = options.job.author;
+  if (options.job.defaultSoundscape) preferences.defaultSoundscape = options.job.defaultSoundscape;
+  if (options.targetWordCount) preferences.targetWordCount = options.targetWordCount;
+  if (options.chapterCount) preferences.chapterCount = options.chapterCount;
+  if (options.mood) preferences.mood = options.mood;
+  else preferences.mood = options.job.defaultMood;
+
+  emit("STRUCTURING", "Structuring chat into a Narrio Markdown story.");
+  let structured = await structureFn({
+    rawNarrative: options.rawNarrative,
+    ageRange: options.job.ageRange,
+    preferences
+  });
+
+  emit("VALIDATING", "Validating structured story.");
+  let validation = await validateFn({
+    nmd: structured.nmd,
+    ageRange: options.job.ageRange,
+    ...(options.targetWordCount ? { targetWordCount: options.targetWordCount } : {})
+  });
+
+  let rerunCount = 0;
+  let needsReview = false;
+  let workingNmd = structured.nmd;
+
+  while (validation.decision !== "approve" && rerunCount < maxReruns) {
+    if (validation.decision === "auto_fix" && validation.fixedNmd) {
+      emit("VALIDATING", "Validator auto-fixed minor issues.");
+      workingNmd = validation.fixedNmd;
+      break;
+    }
+
+    if (validation.decision === "rerun_structurer") {
+      rerunCount += 1;
+      emit("STRUCTURING", `Rerunning Structurer (${rerunCount}/${maxReruns}).`);
+      structured = await structureFn({
+        rawNarrative: options.rawNarrative,
+        ageRange: options.job.ageRange,
+        preferences
+      });
+      emit("VALIDATING", "Re-validating.");
+      validation = await validateFn({
+        nmd: structured.nmd,
+        ageRange: options.job.ageRange,
+        ...(options.targetWordCount ? { targetWordCount: options.targetWordCount } : {})
+      });
+      workingNmd = structured.nmd;
+      continue;
+    }
+
+    // Unexpected state; bail to NEEDS_REVIEW.
+    break;
+  }
+
+  if (validation.decision !== "approve" && validation.decision !== "auto_fix") {
+    needsReview = true;
+    emit("NEEDS_REVIEW", "Validator could not approve after retries.");
+    return {
+      job: { ...options.job, status: "NEEDS_REVIEW" },
+      structuredNmd: workingNmd,
+      validation,
+      enrichedNmd: workingNmd,
+      enrichedChunks: [],
+      compiled: compileNmd(workingNmd),
+      events,
+      needsReview,
+      rerunCount
+    };
+  }
+
+  if (validation.decision === "auto_fix" && validation.fixedNmd) {
+    workingNmd = validation.fixedNmd;
+  }
+
+  emit("ENRICHING", "Enriching chapters with TTS metadata.");
+  const enrichedChunks: EnricherOutput[] = [];
+  const enrichedNmd = await enrichStructuredNmd(workingNmd, options, enrichFn, enrichedChunks);
+
+  emit("COMPILING", "Compiling enriched NMD to SSML.");
+  const compiled = compileNmd(enrichedNmd);
+  emit("DONE", "Track A generation pipeline completed.");
+
+  return {
+    job: { ...options.job, status: "DONE" },
+    structuredNmd: workingNmd,
+    validation,
+    enrichedNmd,
+    enrichedChunks,
+    compiled,
+    events,
+    needsReview: false,
+    rerunCount
+  };
+}
+
+async function enrichStructuredNmd(
+  nmd: string,
+  options: RunTrackAGenerateOptions,
+  enrichFn: (input: EnricherInput) => Promise<EnricherOutput>,
+  capturedChunks: EnricherOutput[]
+): Promise<string> {
+  const document = parseNmd(nmd);
+  const frontmatterMatch = nmd.match(/^---[\s\S]*?---/u);
+  const lines: string[] = [];
+  if (frontmatterMatch) lines.push(frontmatterMatch[0], "");
+
+  for (const chapter of document.chapters) {
+    lines.push(`# ${chapter.heading}`);
+    const chapterContext = {
+      mood: chapter.metadata.mood ?? options.job.defaultMood,
+      pace: chapter.metadata.pace ?? options.job.defaultPace,
+      ambient: chapter.metadata.ambient ?? options.job.defaultSoundscape ?? null
+    };
+
+    let previousTail: string | undefined;
+    for (const block of chapter.blocks) {
+      const proseChunks = splitTextForEnrichment(block.raw, options.chunkMaxCharacters ?? 2500);
+      for (const chunkText of proseChunks) {
+        const enriched = await enrichFn({
+          chunkText,
+          chapterContext,
+          ...(previousTail ? { previousChunkTail: previousTail } : {}),
+          characters: [],
+          ageRange: options.job.ageRange
+        });
+        capturedChunks.push(enriched);
+        lines.push("", enriched.enrichedNmd.trim());
+        previousTail = tail(chunkText, 500);
+      }
+    }
+    lines.push("");
+  }
+
+  return lines.join("\n").trim();
+}
+
+export async function runTrackBImport(options: RunTrackBImportOptions): Promise<RunTrackBImportResult> {
+  const now = options.now ?? (() => new Date());
+  const events: PipelineStatusEvent[] = [];
+  const emit = (status: GenerationJobStatus, message: string) => {
+    events.push({
+      jobId: options.job.id,
+      status,
+      message,
+      createdAt: now().toISOString()
+    });
+  };
+
+  emit("EXTRACTING", "Extracting PDF text.");
+  const extraction = await extractPdfText(options.file, options.extraction);
+  const chunks = splitTextForEnrichment(extraction.text, options.chunkMaxCharacters ?? 2500);
+
+  emit("ENRICHING", `Enriching ${chunks.length} extracted chunk${chunks.length === 1 ? "" : "s"}.`);
+  const enrichChunk = options.enrichChunk ?? enrich;
+  const enrichedChunks: EnricherOutput[] = [];
+
+  for (let index = 0; index < chunks.length; index += 1) {
+    const chunkText = chunks[index] ?? "";
+    const previousChunkTail = index > 0 ? tail(chunks[index - 1] ?? "", 500) : undefined;
+    const enriched = await enrichChunk({
+      chunkText,
+      chapterContext: {
+        mood: options.job.defaultMood,
+        pace: options.job.defaultPace,
+        ambient: options.job.defaultSoundscape ?? null
+      },
+      ...(previousChunkTail ? { previousChunkTail } : {}),
+      characters: [],
+      ageRange: options.job.ageRange
+    });
+    enrichedChunks.push(enriched);
+  }
+
+  emit("COMPILING", "Compiling enriched chunks to Narrio Markdown and SSML.");
+  const nmd = assembleTrackBNmd(options.job, enrichedChunks.map((chunk) => chunk.enrichedNmd));
+  const compiled = compileNmd(nmd);
+  emit("DONE", "Track B import pipeline completed.");
+
+  return {
+    job: {
+      ...options.job,
+      status: "DONE"
+    },
+    extraction,
+    chunks,
+    enrichedChunks,
+    nmd,
+    compiled,
+    events
+  };
+}
+
+export function splitTextForEnrichment(text: string, maxCharacters = 2500): string[] {
+  const paragraphs = text
+    .split(/\n{2,}/u)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean);
+  const chunks: string[] = [];
+  let current = "";
+
+  for (const paragraph of paragraphs) {
+    const next = current ? `${current}\n\n${paragraph}` : paragraph;
+    if (next.length <= maxCharacters) {
+      current = next;
+      continue;
+    }
+
+    if (current) chunks.push(current);
+    if (paragraph.length <= maxCharacters) {
+      current = paragraph;
+      continue;
+    }
+
+    chunks.push(...splitLongParagraph(paragraph, maxCharacters));
+    current = "";
+  }
+
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+export function assembleTrackBNmd(job: TrackBImportJob, enrichedChunks: string[]): string {
+  const title = job.title ?? filenameToTitle(job.fileName);
+  const author = job.author ?? "Imported";
+  const frontmatter = [
+    "---",
+    `title: ${sanitizeMetadataValue(title)}`,
+    `author: ${sanitizeMetadataValue(author)}`,
+    `ageRange: ${sanitizeMetadataValue(job.ageRange)}`,
+    `defaultVoice: ${sanitizeMetadataValue(job.defaultVoice)}`,
+    `defaultPace: ${job.defaultPace}`,
+    `defaultMood: ${job.defaultMood}`,
+    ...(job.defaultSoundscape ? [`defaultSoundscape: ${sanitizeMetadataValue(job.defaultSoundscape)}`] : []),
+    "---"
+  ];
+
+  return [
+    ...frontmatter,
+    "",
+    "# Chapter 1: Imported Story",
+    chapterMetadataLine(job),
+    "",
+    ...enrichedChunks.map((chunk) => chunk.trim()).filter(Boolean)
+  ].join("\n").trim();
+}
+
+function splitLongParagraph(paragraph: string, maxCharacters: number): string[] {
+  const sentences = paragraph.match(/[^.!?]+[.!?]+(?:["')\]]+)?|[^.!?]+$/gu) ?? [paragraph];
+  const chunks: string[] = [];
+  let current = "";
+
+  for (const sentence of sentences.map((value) => value.trim()).filter(Boolean)) {
+    const next = current ? `${current} ${sentence}` : sentence;
+    if (next.length <= maxCharacters) {
+      current = next;
+      continue;
+    }
+
+    if (current) chunks.push(current);
+    current = sentence;
+  }
+
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+function chapterMetadataLine(job: TrackBImportJob): string {
+  const values = [
+    `mood: ${job.defaultMood}`,
+    `pace: ${job.defaultPace}`,
+    ...(job.defaultSoundscape ? [`ambient: ${sanitizeMetadataValue(job.defaultSoundscape)}`] : [])
+  ];
+
+  return `{${values.join(", ")}}`;
+}
+
+function sanitizeMetadataValue(value: string): string {
+  return value.replace(/[\r\n:{}]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function filenameToTitle(fileName: string): string {
+  return fileName
+    .replace(/\.[^.]+$/u, "")
+    .replace(/[-_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim() || "Imported Story";
+}
+
+function tail(value: string, maxCharacters: number): string {
+  return value.length <= maxCharacters ? value : value.slice(value.length - maxCharacters);
+}

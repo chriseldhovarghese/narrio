@@ -1,0 +1,14 @@
+---
+title: The Curious Dragon
+author: Narrio
+ageRange: 5-7
+defaultVoice: narrator-warm
+defaultPace: 1.0
+defaultMood: cozy
+---
+
+# Chapter 1: The Cave
+{mood: cozy, pace: 1.0, ambient: hearth}
+
+Ember peered out of the cave. [emotion: curious]
+The mountain answered with silence.

@@ -1,0 +1,13 @@
+---
+title: Whisper Path
+author: Narrio
+ageRange: 5-7
+defaultVoice: narrator-soft
+defaultPace: 1.0
+defaultMood: bedtime
+---
+
+# Chapter 1: Hush
+{mood: bedtime, pace: 1.0}
+
+[whispering] The hall grew still. [pause: medium] [laughing] Then a tiny giggle echoed back.

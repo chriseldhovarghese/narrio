@@ -1,0 +1,32 @@
+node_modules/
+dist/
+build/
+.firebase/
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+coverage/
+.turbo/
+.DS_Store
+
+# Secrets — never commit
+*service-account*.json
+*-firebase-adminsdk-*.json
+gcp-credentials*.json
+narrio-*.json
+!package.json
+!package-lock.json
+!firebase.json
+!firestore.indexes.json
+
+# Agent + worktree state
+.claude/
+.git-worktrees/
+
+# Build artefacts
+functions/dist/
+apps/web/dist/
+services/relay/dist/
+packages/shared/dist/

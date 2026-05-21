@@ -1,0 +1,13 @@
+---
+title: Mystery Step
+author: Narrio
+ageRange: 6-8
+defaultVoice: narrator-warm
+defaultPace: 1.0
+defaultMood: dramatic
+---
+
+# Chapter 1: Hall
+{mood: dramatic, pace: 1.0}
+
+[dance: lively] The floorboards creaked once.

@@ -1,0 +1,22 @@
+{
+  "name": "narrio",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "concurrently -n emulators,relay,web \"firebase --config infra/firebase.json emulators:start --only auth,firestore,storage,functions\" \"corepack pnpm --filter @narrio/relay dev\" \"corepack pnpm --filter @narrio/web dev\"",
+    "build": "corepack pnpm -r build",
+    "typecheck": "corepack pnpm -r typecheck",
+    "test": "corepack pnpm -r test",
+    "deploy:web": "corepack pnpm --filter @narrio/web build && firebase --config infra/firebase.json deploy --only hosting",
+    "deploy:functions": "firebase --config infra/firebase.json deploy --only functions",
+    "deploy:relay": "gcloud run deploy narrio-relay --source services/relay --region us-central1 --allow-unauthenticated --min-instances 1"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.0"
+  }
+}

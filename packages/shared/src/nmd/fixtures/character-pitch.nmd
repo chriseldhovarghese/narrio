@@ -1,0 +1,15 @@
+---
+title: Lantern Talk
+author: Narrio
+ageRange: 6-9
+defaultVoice: narrator-warm
+defaultPace: 1.0
+defaultMood: cozy
+---
+
+# Chapter 1: Lantern
+{mood: cozy, pace: 1.0}
+
+"Who's there?" [character: dragon] [pitch: -2st] Ember called.
+
+[excited] A lantern flickered to life.

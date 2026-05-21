@@ -1,0 +1,126 @@
+:root {
+  --bg-deep: #030303;
+  --bg-panel: rgba(8, 8, 10, 0.72);
+  --bg-panel-hover: rgba(12, 12, 16, 0.85);
+  --border-faint: rgba(255, 255, 255, 0.05);
+  --border-soft: rgba(255, 255, 255, 0.08);
+  --border-active: rgba(255, 255, 255, 0.15);
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-narration: #e8dec8;
+  --text-mute: #64748b;
+  --orb-gold-1: #f5c36e;
+  --orb-gold-2: #b8893b;
+  --orb-moonlight-1: #f0e9d6;
+  --orb-moonlight-2: #c8c0a8;
+  --orb-blue-1: #7ba7f0;
+  --orb-blue-2: #4a6bb8;
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-quick: 200ms;
+  --duration-soft: 400ms;
+  --duration-breath: 800ms;
+  --font-prose: Inter, sans-serif;
+  --font-narration: "Playfair Display", Georgia, serif;
+  --font-mono: "JetBrains Mono", monospace;
+  color: var(--text-primary);
+  background: var(--bg-deep);
+  font-family: var(--font-prose);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(245, 195, 110, 0.12), transparent 28rem),
+    radial-gradient(circle at 80% 10%, rgba(123, 167, 240, 0.1), transparent 24rem),
+    var(--bg-deep);
+}
+
+button {
+  font: inherit;
+}
+
+.app-shell {
+  min-height: 100vh;
+  padding: 24px;
+}
+
+.top-nav {
+  align-items: center;
+  display: flex;
+  gap: 24px;
+  justify-content: space-between;
+}
+
+.brand {
+  color: var(--text-narration);
+  font-family: var(--font-narration);
+  font-size: 24px;
+}
+
+.nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.nav-button {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 8px 12px;
+}
+
+.reader-preview {
+  margin: 18vh auto 0;
+  max-width: 760px;
+}
+
+.eyebrow {
+  color: var(--text-mute);
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.reader-preview h1 {
+  color: var(--text-narration);
+  font-family: var(--font-narration);
+  font-size: 56px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.05;
+  margin: 0 0 20px;
+}
+
+.reader-preview p {
+  color: var(--text-secondary);
+  font-size: 18px;
+  line-height: 1.7;
+}
+
+@media (max-width: 640px) {
+  .app-shell {
+    padding: 16px;
+  }
+
+  .top-nav {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .reader-preview {
+    margin-top: 12vh;
+  }
+
+  .reader-preview h1 {
+    font-size: 40px;
+  }
+}

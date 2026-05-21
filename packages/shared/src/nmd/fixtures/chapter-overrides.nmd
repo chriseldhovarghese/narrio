@@ -1,0 +1,15 @@
+---
+title: Storm Watch
+author: Narrio
+ageRange: 6-8
+defaultVoice: narrator-warm
+defaultPace: 0.95
+defaultMood: cozy
+defaultSoundscape: hearth
+---
+
+# Chapter 1: The Storm
+{mood: dramatic, pace: 1.05, ambient: rain, voice: narrator-storm}
+
+The shutters rattled. [pace: 1.1]
+Ember listened closely.
