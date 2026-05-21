@@ -134,10 +134,12 @@ async function resolveCoverUrl(
   file: Pick<CoverFile, "publicUrl" | "getSignedUrl">,
   now: Date
 ): Promise<string> {
+  if (file.getSignedUrl) {
+    const expires = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
+    const [url] = await file.getSignedUrl({ action: "read", expires });
+    return url;
+  }
   if (file.publicUrl) return file.publicUrl();
-  if (!file.getSignedUrl) return "";
 
-  const expires = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
-  const [url] = await file.getSignedUrl({ action: "read", expires });
-  return url;
+  return "";
 }
