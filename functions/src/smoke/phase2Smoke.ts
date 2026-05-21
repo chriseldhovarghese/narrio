@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import type { Storage } from "firebase-admin/storage";
 import type { ModuleBridges, ModuleSpec, Story, TtsRequest, TtsResponse } from "@narrio/shared";
+import { formatTtsSsml } from "@narrio/relay/pipeline";
 import { createStoryFromJob } from "../factories/createStoryFromJob.js";
 import {
   createFirestoreJourneyCardStore,
@@ -127,7 +128,9 @@ export async function runFirestorePhase2Smoke(
     store,
     storyId: storyResult.storyId,
     renderWindowSize: options.renderWindowSize ?? 3,
-    ...(options.deterministicAgents === false ? {} : deterministicPipelineOptions(5)),
+    ...(options.deterministicAgents === false
+      ? {}
+      : deterministicPipelineOptions(5, options.fakeAudio !== false)),
     ...(options.fakeAudio === false ? {} : { renderAudio: createFakeRenderAudio() })
   });
 
@@ -177,19 +180,21 @@ export function assertPhase2SmokeReady(summary: Phase2SmokeSummary, expectedInit
 }
 
 export function deterministicPipelineOptions(
-  moduleCount: number
+  moduleCount: number,
+  includeFakeRenderAudio = true
 ): Pick<RunJourneyCardPipelineOptions, "modularize" | "writeBridges" | "formatSsml" | "renderAudio"> {
-  return {
+  const options: Pick<RunJourneyCardPipelineOptions, "modularize" | "writeBridges" | "formatSsml" | "renderAudio"> = {
     modularize: async () => createSmokeModuleSpecs(moduleCount),
     writeBridges: async ({ module }) => createSmokeBridges(module.order),
     formatSsml: ({ moduleNmd, bridges }) =>
-      `<speak>${escapeXml(bridges.intro)} ${escapeXml(moduleNmd)} ${escapeXml(bridges.outro)}</speak>`,
-    renderAudio: createFakeRenderAudio()
+      formatTtsSsml({ moduleNmd, bridges, defaultVoice: "default" })
   };
+  if (includeFakeRenderAudio) options.renderAudio = createFakeRenderAudio();
+  return options;
 }
 
 export function createSmokeModuleSpecs(count: number): ModuleSpec[] {
-  const paragraphs = PHASE2_SMOKE_NMD.split(/\n\n/u).filter(Boolean);
+  const paragraphs = smokeNarrationBlocks();
   return Array.from({ length: count }, (_, index) => {
     const bodyNmd = paragraphs[index % paragraphs.length] ?? `Smoke body ${index + 1}.`;
     return {
@@ -267,13 +272,12 @@ function summarizeStore(jobId: string, store: MemoryJourneyCardStore): Phase2Smo
   };
 }
 
-function escapeXml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
+function smokeNarrationBlocks(): string[] {
+  return PHASE2_SMOKE_NMD
+    .replace(/^---\n[\s\S]*?\n---\n?/u, "")
+    .split(/\n\n/u)
+    .map((block) => block.trim())
+    .filter((block) => block && !block.startsWith("# ") && !/^\{[^}]*\}$/u.test(block));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
