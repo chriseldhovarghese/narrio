@@ -18,6 +18,8 @@ export interface CreateGenerationJobInput {
 export interface CreateGenerationJobResult {
   jobId: string;
   status: string;
+  sessionId?: string;
+  sessionToken?: string;
 }
 
 export interface SendChatTurnInput {

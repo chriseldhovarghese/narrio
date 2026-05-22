@@ -78,6 +78,18 @@ export const sendChatTurn = onCall<SendChatTurnRequest>(
       { merge: true }
     );
 
+    const sessionId = typeof job["sessionId"] === "string" ? job["sessionId"].trim() : "";
+    if (sessionId) {
+      await firestore.collection("sessions").doc(sessionId).set(
+        {
+          status: "ACTIVE",
+          updatedAt: FieldValue.serverTimestamp(),
+          lastMessageAt: FieldValue.serverTimestamp()
+        },
+        { merge: true }
+      );
+    }
+
     return {
       reply: result.assistantMessage.content,
       document: result.updatedDocument

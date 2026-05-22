@@ -27,6 +27,11 @@ export interface UseGenerationChatResult {
   importFile: (file: File) => Promise<UploadImportResult>;
 }
 
+export interface UseGenerationChatOptions {
+  initialJobId?: string | null;
+  onJobId?: (jobId: string) => void;
+}
+
 const PLACEHOLDER_GREETING: ChatMessageDoc = {
   id: "system-1",
   role: "assistant",
@@ -35,10 +40,14 @@ const PLACEHOLDER_GREETING: ChatMessageDoc = {
   createdAt: null
 };
 
-export function useGenerationChat(): UseGenerationChatResult {
-  const [jobId, setJobId] = useState<string | null>(null);
+export function useGenerationChat(options: UseGenerationChatOptions = {}): UseGenerationChatResult {
+  const normalizedInitialJobId = normalizeJobId(options.initialJobId);
+  const initialJobIdRef = useRef<string | null>(normalizedInitialJobId);
+  const [jobId, setJobId] = useState<string | null>(normalizedInitialJobId);
   const [storyId, setStoryId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ChatMessageDoc[]>([PLACEHOLDER_GREETING]);
+  const [messages, setMessages] = useState<ChatMessageDoc[]>(
+    normalizedInitialJobId ? [] : [PLACEHOLDER_GREETING]
+  );
   const [draftDocument, setDraftDocument] = useState("");
   const [jobStatus, setJobStatus] = useState<JobStatus>("PENDING");
   const [status, setStatus] = useState<ChatStatus>("idle");
@@ -46,6 +55,19 @@ export function useGenerationChat(): UseGenerationChatResult {
   const firebaseConfigured = isFirebaseConfigured();
   const unsubMessages = useRef<(() => void) | null>(null);
   const unsubDoc = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    const nextJobId = normalizeJobId(options.initialJobId);
+    if (nextJobId === initialJobIdRef.current) return;
+    initialJobIdRef.current = nextJobId;
+    setJobId(nextJobId);
+    setStoryId(null);
+    setDraftDocument("");
+    setJobStatus("PENDING");
+    setStatus("idle");
+    setErrorMessage(null);
+    setMessages(nextJobId ? [] : [PLACEHOLDER_GREETING]);
+  }, [options.initialJobId]);
 
   useEffect(() => {
     if (!jobId || !firebaseConfigured) return;
@@ -67,6 +89,15 @@ export function useGenerationChat(): UseGenerationChatResult {
     };
   }, [jobId, firebaseConfigured]);
 
+  const activateJob = useCallback(
+    (nextJobId: string) => {
+      initialJobIdRef.current = nextJobId;
+      setJobId(nextJobId);
+      options.onJobId?.(nextJobId);
+    },
+    [options.onJobId]
+  );
+
   const sendMessage = useCallback(
     async (text: string, file?: File | null) => {
       const trimmed = text.trim();
@@ -83,7 +114,7 @@ export function useGenerationChat(): UseGenerationChatResult {
         if (file) {
           setStatus("uploading");
           const result = await uploadImportFile(file);
-          setJobId(result.jobId);
+          activateJob(result.jobId);
           setStatus("idle");
           return;
         }
@@ -91,7 +122,7 @@ export function useGenerationChat(): UseGenerationChatResult {
         if (!jobId) {
           setStatus("creating");
           const result = await createGenerationJob({ track: "generate" });
-          setJobId(result.jobId);
+          activateJob(result.jobId);
           setStatus("sending");
           await sendChatTurn({ jobId: result.jobId, message: trimmed });
         } else {
@@ -105,7 +136,7 @@ export function useGenerationChat(): UseGenerationChatResult {
         setStatus("error");
       }
     },
-    [firebaseConfigured, jobId]
+    [activateJob, firebaseConfigured, jobId]
   );
 
   const finalize = useCallback(async () => {
@@ -133,7 +164,7 @@ export function useGenerationChat(): UseGenerationChatResult {
       setStatus("uploading");
       try {
         const result = await uploadImportFile(file);
-        setJobId(result.jobId);
+        activateJob(result.jobId);
         setStatus("idle");
         return result;
       } catch (caught) {
@@ -143,7 +174,7 @@ export function useGenerationChat(): UseGenerationChatResult {
         throw caught;
       }
     },
-    [firebaseConfigured]
+    [activateJob, firebaseConfigured]
   );
 
   return {
@@ -159,4 +190,9 @@ export function useGenerationChat(): UseGenerationChatResult {
     finalize,
     importFile
   };
+}
+
+function normalizeJobId(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
 }

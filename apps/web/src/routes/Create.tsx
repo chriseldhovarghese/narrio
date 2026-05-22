@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { Headphones } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { BookOpen } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ChatPane } from "../components/create/ChatPane.js";
 import { DocumentPane } from "../components/create/DocumentPane.js";
 import { WelcomeTerminal } from "../components/create/WelcomeTerminal.js";
@@ -11,15 +11,30 @@ import "./create.css";
 type CreateMode = "welcome" | "active";
 
 export function Create() {
-  const chat = useGenerationChat();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<CreateMode>("welcome");
+  const location = useLocation();
+  const sessionJobId = useMemo(() => new URLSearchParams(location.search).get("session"), [location.search]);
+  const onJobId = useCallback(
+    (jobId: string) => {
+      const encoded = encodeURIComponent(jobId);
+      if (location.pathname !== "/create" || location.search !== `?session=${encoded}`) {
+        navigate(`/create?session=${encoded}`, { replace: true });
+      }
+    },
+    [location.pathname, location.search, navigate]
+  );
+  const chat = useGenerationChat({ initialJobId: sessionJobId, onJobId });
+  const [mode, setMode] = useState<CreateMode>(sessionJobId ? "active" : "welcome");
 
   // Transition out of welcome the moment a real user message lands.
   useEffect(() => {
     const hasRealMessage = chat.messages.some((message) => message.role === "user");
     if (hasRealMessage || chat.jobId !== null) setMode("active");
   }, [chat.messages, chat.jobId]);
+
+  useEffect(() => {
+    if (!sessionJobId && chat.jobId === null) setMode("welcome");
+  }, [chat.jobId, sessionJobId]);
 
   const finalized = chat.jobStatus === "DONE" || chat.storyId !== null;
   const canFinalize =
@@ -97,17 +112,17 @@ export function Create() {
                     role="status"
                   >
                     <span>
-                      Your story is in the library. Open the first module to start listening.
+                      Your story is in the library. Open the journey when its modules are ready.
                     </span>
                     <button
                       type="button"
                       className="create-active__listen"
                       onClick={() => {
-                        navigate(`/stories/${chat.storyId}/modules/module-001`);
+                        navigate(`/stories/${chat.storyId}`);
                       }}
                     >
-                      <Headphones size={15} strokeWidth={1.8} aria-hidden="true" />
-                      Listen now
+                      <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
+                      Open journey
                     </button>
                   </motion.div>
                 )}

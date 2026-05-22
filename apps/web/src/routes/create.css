@@ -160,36 +160,6 @@
   transform: scale(0.96);
 }
 
-.welcome__suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.welcome__suggestions button {
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 999px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-size: 12.5px;
-  padding: 7px 14px;
-  transition:
-    background var(--duration-quick) var(--ease-soft),
-    border-color var(--duration-quick) var(--ease-soft),
-    color var(--duration-quick) var(--ease-soft);
-}
-
-.welcome__suggestions button:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.12);
-  color: var(--text-primary);
-}
-
 .welcome__error {
   color: var(--danger);
   font-size: 13px;

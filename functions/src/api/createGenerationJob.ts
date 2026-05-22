@@ -39,6 +39,7 @@ export const createGenerationJob = onCall<CreateGenerationJobRequest>(async (req
 
   const firestore = getFirestore();
   const docRef = firestore.collection("generationJobs").doc();
+  const sessionRef = data.track === "generate" ? firestore.collection("sessions").doc() : null;
 
   const baseJob: Record<string, unknown> = {
     uid,
@@ -51,9 +52,27 @@ export const createGenerationJob = onCall<CreateGenerationJobRequest>(async (req
   if (data.preferences) baseJob["preferences"] = data.preferences;
   if (data.fileName) baseJob["fileName"] = data.fileName;
   if (data.source) baseJob["source"] = data.source;
-  if (data.track === "generate") baseJob["draftDocument"] = "";
+  if (data.track === "generate") {
+    baseJob["draftDocument"] = "";
+    if (sessionRef) {
+      baseJob["sessionId"] = sessionRef.id;
+      baseJob["sessionToken"] = docRef.id;
+    }
+  }
 
   await docRef.set(baseJob);
+
+  if (sessionRef) {
+    await sessionRef.set({
+      uid,
+      jobId: docRef.id,
+      token: docRef.id,
+      status: "ACTIVE",
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+      lastMessageAt: FieldValue.serverTimestamp()
+    });
+  }
 
   if (data.track === "generate" && data.initialMessage) {
     await docRef.collection("messages").add({
@@ -65,6 +84,7 @@ export const createGenerationJob = onCall<CreateGenerationJobRequest>(async (req
 
   return {
     jobId: docRef.id,
-    status: "PENDING"
+    status: "PENDING",
+    ...(sessionRef ? { sessionId: sessionRef.id, sessionToken: docRef.id } : {})
   };
 });

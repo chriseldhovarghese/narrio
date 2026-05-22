@@ -101,6 +101,15 @@
   display: none;
 }
 
+.side-rail:not(.side-rail--expanded) .side-rail__brand {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.side-rail:not(.side-rail--expanded) .brand-mark {
+  display: none;
+}
+
 .side-rail__toggle {
   align-items: center;
   background: transparent;
@@ -122,7 +131,10 @@
 }
 
 .side-rail:not(.side-rail--expanded) .side-rail__toggle {
-  display: none;
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.08);
+  display: inline-flex;
+  margin-left: auto;
 }
 
 .side-rail__new {

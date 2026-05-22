@@ -19,7 +19,6 @@ export function RealtimeOrb({ state, label }: RealtimeOrbProps) {
     <div className={`realtime-orb realtime-orb--${state}`} aria-label={`${label}: ${STATE_COPY[state]}`}>
       <span className="realtime-orb__halo" aria-hidden="true" />
       <span className="realtime-orb__core" aria-hidden="true" />
-      <span className="realtime-orb__caption">{STATE_COPY[state]}</span>
     </div>
   );
 }

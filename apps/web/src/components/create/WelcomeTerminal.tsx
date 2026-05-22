@@ -7,12 +7,6 @@ interface WelcomeTerminalProps {
   errorMessage?: string | null;
 }
 
-const SUGGESTIONS = [
-  "A bedtime story about a robot who learns to bake",
-  "A cozy mystery in a small mountain village",
-  "A 7-year-old's adventure with a friendly dragon"
-];
-
 export function WelcomeTerminal({ onSend, disabled = false, errorMessage }: WelcomeTerminalProps) {
   const [text, setText] = useState("");
   const [attached, setAttached] = useState<File | null>(null);
@@ -76,7 +70,6 @@ export function WelcomeTerminal({ onSend, disabled = false, errorMessage }: Welc
           type="file"
           hidden
           onChange={handleFile}
-          accept=".pdf,.epub,.txt,application/pdf,application/epub+zip,text/plain"
         />
 
         <textarea
@@ -85,7 +78,7 @@ export function WelcomeTerminal({ onSend, disabled = false, errorMessage }: Welc
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Tell Narrio about your story…"
+          placeholder="Tell Narrio about your story..."
           disabled={disabled}
           autoFocus
         />
@@ -113,22 +106,6 @@ export function WelcomeTerminal({ onSend, disabled = false, errorMessage }: Welc
           </button>
         </div>
       </form>
-
-      <ul className="welcome__suggestions" aria-label="Story prompts">
-        {SUGGESTIONS.map((suggestion) => (
-          <li key={suggestion}>
-            <button
-              type="button"
-              onClick={() => {
-                setText(suggestion);
-              }}
-              disabled={disabled}
-            >
-              {suggestion}
-            </button>
-          </li>
-        ))}
-      </ul>
 
       {errorMessage && (
         <p className="welcome__error" role="alert">

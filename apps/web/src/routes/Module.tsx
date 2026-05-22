@@ -1,20 +1,14 @@
 import { AlertTriangle, ArrowLeft, Clock3, LoaderCircle, MoveRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import type { PlaybackToolArgs } from "@narrio/shared";
-import { ChatRail } from "../components/playback/ChatRail.js";
 import { PlayerControls } from "../components/playback/PlayerControls.js";
-import { RealtimeOrb } from "../components/playback/RealtimeOrb.js";
 import { Transcription } from "../components/playback/Transcription.js";
-import { VoiceModulation } from "../components/playback/VoiceModulation.js";
+import { VoiceAgentOrb } from "../components/playback/VoiceAgentOrb.js";
 import { formatTimestamp } from "../components/playback/time.js";
 import { useModulePlayback } from "../hooks/useModulePlayback.js";
 import { useStory } from "../hooks/useStory.js";
 import {
-  initialPlaybackMessages,
-  runLocalPlaybackTool,
   startRealtimePlaybackSession,
-  type PlaybackRailMessage,
   type RealtimePlaybackSession
 } from "../services/realtimePlayback.js";
 import "./module.css";
@@ -76,27 +70,23 @@ function ModuleRuntime({
   const playback = useModulePlayback({ story, module });
   const [session, setSession] = useState<RealtimePlaybackSession | null>(null);
   const [sessionLoading, setSessionLoading] = useState(false);
-  const [messages, setMessages] = useState<PlaybackRailMessage[]>(() => initialPlaybackMessages(module.name));
 
   useEffect(() => {
     let active = true;
     setSession(null);
     setSessionLoading(true);
-    setMessages(initialPlaybackMessages(module.name));
     void startRealtimePlaybackSession({ storyId: story.id, moduleId: module.id })
       .then((nextSession) => {
-        if (!active) return;
-        setSession(nextSession);
+        if (active) setSession(nextSession);
       })
-      .catch((caught: unknown) => {
+      .catch(() => {
         if (!active) return;
         setSession({
           sessionId: "local-runtime",
           provider: "stub",
           storyId: story.id,
           moduleId: module.id,
-          expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-          fallbackReason: caught instanceof Error ? caught.message : String(caught)
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString()
         });
       })
       .finally(() => {
@@ -105,7 +95,7 @@ function ModuleRuntime({
     return () => {
       active = false;
     };
-  }, [module.id, module.name, story.id]);
+  }, [module.id, story.id]);
 
   const nextModule = modules.find((item) => item.order === module.order + 1);
   const previousModule = modules.find((item) => item.order === module.order - 1);
@@ -114,37 +104,9 @@ function ModuleRuntime({
 
   const statusCopy = useMemo(() => {
     if (!module.audio) return `Audio is ${module.status.toLowerCase()}.`;
-    if (playback.isPlaying) return `Reading ${formatTimestamp(playback.currentTime)} of ${formatTimestamp(moduleDuration)}.`;
-    return "Ready to play.";
+    if (playback.isPlaying) return `${formatTimestamp(playback.currentTime)} / ${formatTimestamp(moduleDuration)}`;
+    return moduleDuration ? formatTimestamp(moduleDuration) : "Ready";
   }, [module.audio, module.status, moduleDuration, playback.currentTime, playback.isPlaying]);
-
-  const onUserMessage = (text: string) => {
-    const userMessage: PlaybackRailMessage = {
-      id: `user-${Date.now()}`,
-      role: "user",
-      text,
-      at: Date.now()
-    };
-    const assistantMessage: PlaybackRailMessage = {
-      id: `assistant-${Date.now()}`,
-      role: "assistant",
-      text: "I’m on this passage. Tell me what should change.",
-      at: Date.now()
-    };
-    setMessages((current) => [...current, userMessage, assistantMessage]);
-  };
-
-  const onTool = (tool: PlaybackToolArgs) => {
-    if (tool.name === "pause_narration" && playback.isPlaying) {
-      void playback.playPause();
-    }
-    if (tool.name === "resume_narration" && !playback.isPlaying) {
-      if (tool.args.fromTimestampSec !== undefined) playback.seekTo(tool.args.fromTimestampSec);
-      void playback.playPause();
-    }
-    if (tool.name === "seek_to") playback.seekTo(tool.args.timestampSec);
-    setMessages((current) => [...current, runLocalPlaybackTool(tool)]);
-  };
 
   return (
     <section className="module-shell" aria-labelledby="module-title">
@@ -161,18 +123,13 @@ function ModuleRuntime({
               <h1 id="module-title">{module.name}</h1>
               <p>{module.summary || "No summary has been written for this module."}</p>
             </div>
-            <div className="playback-main__status" aria-label="Playback status">
-              <span>{percent}%</span>
-              <p>{statusCopy}</p>
-            </div>
-          </div>
 
-          <div className="orb-stage">
-            <RealtimeOrb state={playback.orbState} label="Realtime narrator" />
-            <div className="orb-stage__context">
-              <span>Realtime layer</span>
-              <strong>{session?.provider === "elevenlabs" ? "ElevenLabs agent" : session?.provider === "openai" ? "OpenAI fallback" : "Local tools"}</strong>
-              <p>Narration channel active. Scene tools are standing by.</p>
+            <div className="playback-main__right">
+              <VoiceAgentOrb session={session} sessionLoading={sessionLoading} />
+              <div className="playback-main__status" aria-label="Playback status">
+                <span>{percent}%</span>
+                <p>{statusCopy}</p>
+              </div>
             </div>
           </div>
 
@@ -211,12 +168,6 @@ function ModuleRuntime({
 
           <div className="playback-main__lower">
             <Transcription segments={playback.transcript} activeId={playback.activeTranscriptId} onSeek={playback.seekTo} />
-            <VoiceModulation
-              voiceId={module.voiceParams?.voiceId ?? ""}
-              playbackRate={playback.playbackRate}
-              onPlaybackRateChange={playback.setPlaybackRate}
-              onRequestRegenerate={(style) => onTool({ name: "regenerate_tts", args: { moduleId: module.id, style } })}
-            />
           </div>
 
           <div className="module-nav module-nav--runtime">
@@ -238,16 +189,6 @@ function ModuleRuntime({
             </span>
           </div>
         </main>
-
-        <ChatRail
-          session={session}
-          sessionLoading={sessionLoading}
-          messages={messages}
-          onMessage={onUserMessage}
-          onTool={onTool}
-          currentTime={playback.currentTime}
-          moduleId={module.id}
-        />
       </div>
     </section>
   );
