@@ -1,4 +1,4 @@
-import { FileUp, Send, Sparkles } from "lucide-react";
+import { ArrowRight, FileUp, Hexagon, Plus, Send, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { ChatMessageDoc } from "../../services/generationApi.js";
 import type { ChatStatus } from "../../hooks/useGenerationChat.js";
@@ -11,10 +11,21 @@ interface ChatPaneProps {
   onImportFile: (file: File) => Promise<UploadImportResult>;
 }
 
+const THINKING_PHRASES = [
+  "Thinking...",
+  "Mapping story logic...",
+  "Finding the emotional turn...",
+  "Writing the next beat...",
+  "Checking narration cues..."
+];
+
+const PROMPT_CHIPS = ["Make it cinematic", "Add suspense", "Cast voices"];
+
 export function ChatPane({ messages, status, onSend, onImportFile }: ChatPaneProps) {
   const [input, setInput] = useState("");
   const [importStatus, setImportStatus] = useState<"idle" | "uploading" | "done" | "error">("idle");
   const [importMessage, setImportMessage] = useState<string | null>(null);
+  const [thinkingIndex, setThinkingIndex] = useState(0);
   const threadRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -24,6 +35,18 @@ export function ChatPane({ messages, status, onSend, onImportFile }: ChatPanePro
   }, [messages.length]);
 
   const busy = status === "creating" || status === "sending" || importStatus === "uploading";
+  const thinkingPhrase = status === "creating" ? "Starting a new story..." : THINKING_PHRASES[thinkingIndex];
+
+  useEffect(() => {
+    if (!busy) {
+      setThinkingIndex(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setThinkingIndex((current) => (current + 1) % THINKING_PHRASES.length);
+    }, 1800);
+    return () => window.clearInterval(timer);
+  }, [busy]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -54,25 +77,32 @@ export function ChatPane({ messages, status, onSend, onImportFile }: ChatPanePro
       <div className="chat-pane__mast">
         <div>
           <p className="eyebrow">story terminal</p>
-          <h2>Shape the source</h2>
+          <h2>Narrio console</h2>
         </div>
-        <Sparkles size={18} aria-hidden="true" />
+        <div className="chat-pane__status-pill" aria-live="polite">
+          <span className={busy ? "chat-pane__status-dot chat-pane__status-dot--live" : "chat-pane__status-dot"} />
+          {busy ? "working" : "ready"}
+        </div>
       </div>
       <div className="chat-thread" ref={threadRef}>
         {messages.map((message) => (
           <article key={message.id} className={`chat-message chat-message--${message.role}`}>
-            <header className="chat-message__role">
-              {message.role === "user" ? "You" : message.role === "assistant" ? "Narrio" : "System"}
-            </header>
-            <p className="chat-message__body">{message.content}</p>
+            {message.role !== "user" && <AssistantMarker active={false} />}
+            <div className="chat-message__content">
+              <header className="chat-message__role">
+                {message.role === "user" ? "You" : message.role === "assistant" ? "Narrio" : "System"}
+              </header>
+              <p className="chat-message__body">{message.content}</p>
+            </div>
           </article>
         ))}
         {busy && (
           <article className="chat-message chat-message--assistant chat-message--pending">
-            <header className="chat-message__role">Narrio</header>
-            <p className="chat-message__body">
-              {status === "creating" ? "Starting a new story..." : "Thinking..."}
-            </p>
+            <AssistantMarker active />
+            <div className="chat-message__content">
+              <header className="chat-message__role">Narrio</header>
+              <p className="chat-message__body chat-message__body--thinking">{thinkingPhrase}</p>
+            </div>
           </article>
         )}
       </div>
@@ -94,9 +124,28 @@ export function ChatPane({ messages, status, onSend, onImportFile }: ChatPanePro
           className="chat-input"
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder="What kind of story should we tell tonight?"
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
+          placeholder="Describe the story, scene, cast, tone, or book source..."
           disabled={busy}
         />
+        <div className="chat-chip-row" aria-label="Prompt starters">
+          {PROMPT_CHIPS.map((chip) => (
+            <button
+              key={chip}
+              type="button"
+              className="chat-chip"
+              disabled={busy}
+              onClick={() => setInput((current) => (current.trim() ? `${current.trim()} ${chip.toLowerCase()}.` : chip))}
+            >
+              {chip}
+            </button>
+          ))}
+        </div>
         <div className="chat-composer__bar">
           <button
             type="button"
@@ -106,14 +155,25 @@ export function ChatPane({ messages, status, onSend, onImportFile }: ChatPanePro
             aria-label="Import a file"
             title="Import a file"
           >
-            <FileUp size={17} aria-hidden="true" />
+            <Plus size={16} aria-hidden="true" />
+            <FileUp size={14} aria-hidden="true" />
           </button>
           <button type="submit" className="chat-send" disabled={!input.trim() || busy}>
-            <Send size={15} aria-hidden="true" />
-            {busy ? "Sending" : "Send"}
+            {busy ? <Sparkles size={15} aria-hidden="true" /> : <Send size={15} aria-hidden="true" />}
+            <span>{busy ? "Sending" : "Send"}</span>
+            <ArrowRight size={14} aria-hidden="true" />
           </button>
         </div>
       </form>
     </aside>
+  );
+}
+
+function AssistantMarker({ active }: { active: boolean }) {
+  return (
+    <div className="assistant-marker" aria-hidden="true">
+      <span className={active ? "assistant-marker__glow assistant-marker__glow--active" : "assistant-marker__glow"} />
+      <Hexagon className={active ? "assistant-marker__icon assistant-marker__icon--active" : "assistant-marker__icon"} size={19} />
+    </div>
   );
 }

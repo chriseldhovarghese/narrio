@@ -79,7 +79,7 @@ export function useGenerationChat(): UseGenerationChatResult {
       try {
         if (!jobId) {
           setStatus("creating");
-          const result = await createGenerationJob({ track: "generate", initialMessage: trimmed });
+          const result = await createGenerationJob({ track: "generate" });
           setJobId(result.jobId);
           setStatus("sending");
           await sendChatTurn({ jobId: result.jobId, message: trimmed });
