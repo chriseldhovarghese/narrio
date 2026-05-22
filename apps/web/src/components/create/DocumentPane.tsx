@@ -1,71 +1,139 @@
+import { Check, Code2, FileText, Save } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import type { JobStatus } from "../../hooks/useGenerationChat.js";
 
 interface DocumentPaneProps {
   draftDocument: string;
+  previewSsml: string;
   jobStatus: JobStatus;
-  canFinalize: boolean;
-  finalizing: boolean;
-  onFinalize: () => void;
+  saving: boolean;
+  onSavePreview: (nmd: string) => Promise<void>;
 }
+
+type DocumentTab = "script" | "ssml";
 
 export function DocumentPane({
   draftDocument,
+  previewSsml,
   jobStatus,
-  canFinalize,
-  finalizing,
-  onFinalize
+  saving,
+  onSavePreview
 }: DocumentPaneProps) {
   const hasContent = draftDocument.trim().length > 0;
+  const previewReady = jobStatus === "PREVIEW_READY" || jobStatus === "DONE";
   const finalized = jobStatus === "DONE";
   const needsReview = jobStatus === "NEEDS_REVIEW";
+  const [tab, setTab] = useState<DocumentTab>("script");
+  const [editableScript, setEditableScript] = useState(draftDocument);
+  const dirty = editableScript !== draftDocument;
   const cueCount = countCueTokens(draftDocument);
+  const title = useMemo(() => extractTitle(draftDocument) ?? "The Untitled Story", [draftDocument]);
+
+  useEffect(() => {
+    setEditableScript(draftDocument);
+  }, [draftDocument]);
+
+  async function handleSave() {
+    if (!dirty || saving) return;
+    await onSavePreview(editableScript);
+  }
 
   return (
-    <section className="document-pane" aria-label="Live story draft">
+    <section className={previewReady ? "document-pane document-pane--preview" : "document-pane"} aria-label="Live story draft">
       <header className="document-pane__header">
-        <p className="eyebrow">{finalized ? "final narration script" : "live draft"}</p>
-        <h2>{extractTitle(draftDocument) ?? "The Untitled Story"}</h2>
+        <div className="document-pane__topline">
+          <div>
+            <p className="eyebrow">{previewReady ? "final preview" : "live draft"}</p>
+            <h2>{title}</h2>
+          </div>
+          {previewReady && (
+            <div className="document-pane__tabs" role="tablist" aria-label="Preview format">
+              <button
+                type="button"
+                className={tab === "script" ? "is-active" : ""}
+                onClick={() => setTab("script")}
+                role="tab"
+                aria-selected={tab === "script"}
+              >
+                <FileText size={14} aria-hidden="true" />
+                Script
+              </button>
+              <button
+                type="button"
+                className={tab === "ssml" ? "is-active" : ""}
+                onClick={() => setTab("ssml")}
+                role="tab"
+                aria-selected={tab === "ssml"}
+              >
+                <Code2 size={14} aria-hidden="true" />
+                SSML
+              </button>
+            </div>
+          )}
+        </div>
+
         {hasContent && (
           <div className="document-pane__meta" aria-label="Narration metadata">
-            <span>{finalized ? "ready" : jobStatus.toLowerCase()}</span>
+            <span>{finalized ? "in library" : previewReady ? "reviewable" : jobStatus.toLowerCase()}</span>
             <span>{cueCount} cue{cueCount === 1 ? "" : "s"}</span>
             <span>{estimateWords(draftDocument)} words</span>
           </div>
         )}
-        <div className="document-pane__actions">
-          <button type="button" className="ghost-button" disabled={!finalized}>
-            Export .md
-          </button>
-          <button type="button" className="ghost-button" disabled={!finalized}>
-            Export .pdf
-          </button>
-          <button
-            type="button"
-            className="primary-button"
-            disabled={!canFinalize || finalizing}
-            onClick={onFinalize}
-          >
-            {finalizing ? "Finalizing..." : finalized ? "Finalized" : "Finalize"}
-          </button>
-        </div>
-        {jobStatus !== "PENDING" && !finalized && (
+
+        {previewReady && !finalized && tab === "script" && (
+          <div className="document-pane__actions">
+            <button
+              type="button"
+              className="primary-button"
+              disabled={!dirty || saving}
+              onClick={() => void handleSave()}
+            >
+              {dirty ? <Save size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
+              {saving ? "Saving..." : dirty ? "Save preview" : "Saved"}
+            </button>
+          </div>
+        )}
+
+        {jobStatus !== "PENDING" && !previewReady && (
           <p className="document-pane__status">
             {needsReview
               ? "Needs review. The structure could not be approved after retries."
               : `Status: ${jobStatus.toLowerCase()}...`}
           </p>
         )}
+        {previewReady && (
+          <p className="document-pane__status">
+            {finalized
+              ? "This story has been sent to the library."
+              : "Review this final result. Ask Narrio for changes, edit the script, then tell Narrio to send it to the library."}
+          </p>
+        )}
       </header>
+
       <article className="document-pane__body">
         {hasContent ? (
-          <div className="document-prose" aria-label="Narrio Markdown preview">
-            {renderPreviewBlocks(draftDocument)}
-          </div>
+          previewReady ? (
+            tab === "script" ? (
+              <textarea
+                className="document-editor"
+                value={editableScript}
+                onChange={(event) => setEditableScript(event.currentTarget.value)}
+                readOnly={finalized}
+                spellCheck={false}
+                aria-label="Editable Narrio final script"
+              />
+            ) : (
+              <pre className="document-code" aria-label="ElevenLabs SSML preview"><code>{previewSsml || "SSML will appear after saving the script."}</code></pre>
+            )
+          ) : (
+            <div className="document-prose" aria-label="Narrio Markdown preview">
+              {renderPreviewBlocks(draftDocument)}
+            </div>
+          )
         ) : (
           <p className="document-empty">
             As you chat on the left, the full story will take shape here, paragraph by paragraph.
-            When it feels ready, hit <strong>Finalize</strong> and Narrio's agents will polish it
-            into a narrate-able book.
+            When it feels ready, ask Narrio to prepare the final preview.
           </p>
         )}
       </article>

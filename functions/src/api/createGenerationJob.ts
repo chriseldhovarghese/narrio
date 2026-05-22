@@ -36,6 +36,12 @@ export const createGenerationJob = onCall<CreateGenerationJobRequest>(async (req
   if (data.track === "import" && !data.source) {
     throw new HttpsError("invalid-argument", "Import jobs require a source.");
   }
+  if (data.track === "import" && data.source?.kind === "epub") {
+    throw new HttpsError("invalid-argument", "EPUB import is not supported yet. Upload a PDF or plain text file.");
+  }
+  if (data.track === "import" && data.source && data.source.kind !== "pdf" && data.source.kind !== "txt") {
+    throw new HttpsError("invalid-argument", "Import source kind must be 'pdf' or 'txt'.");
+  }
 
   const firestore = getFirestore();
   const docRef = firestore.collection("generationJobs").doc();

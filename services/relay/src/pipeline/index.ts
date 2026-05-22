@@ -140,6 +140,7 @@ export {
 } from "./cover/index.js";
 
 export {
+  MAX_LLM_MODULARIZER_NMD_CHARACTERS,
   MAX_MODULE_NMD_CHARACTERS,
   modularizeNmd,
   modularizer,
@@ -208,6 +209,8 @@ export {
 export {
   createTtsInputHash,
   estimateSpeechDurationSec,
+  measureAudioDurationSec,
+  buildEstimatedSentenceTimings,
   validateTtsRequest,
   TTS_AUDIO_CONTENT_TYPE,
   type TtsClient,

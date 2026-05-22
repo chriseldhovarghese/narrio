@@ -170,13 +170,24 @@ function buildTranscript(module: JourneyModule, targetDurationSec: number): Tran
 
   const text = readableModuleText(module);
   const sentences = splitSentences(text);
-  const secondsPerSentence = duration / Math.max(1, sentences.length);
-  return sentences.map((sentence, index) => ({
-    id: `sentence-${index + 1}`,
-    text: sentence,
-    startSec: index * secondsPerSentence,
-    endSec: index === sentences.length - 1 ? duration : (index + 1) * secondsPerSentence
-  }));
+  const weights = sentences.map((sentence) => Math.max(1, sentence.split(/\s+/u).filter(Boolean).length));
+  const totalWeight = weights.reduce((total, weight) => total + weight, 0) || 1;
+  let cursor = 0;
+  return sentences.map((sentence, index) => {
+    const startSec = roundTime(cursor);
+    const endSec = roundTime(
+      index === sentences.length - 1
+        ? duration
+        : Math.min(duration, cursor + duration * ((weights[index] ?? 1) / totalWeight))
+    );
+    cursor = endSec;
+    return {
+      id: `sentence-${index + 1}`,
+      text: sentence,
+      startSec,
+      endSec
+    };
+  });
 }
 
 function roundTime(value: number): number {

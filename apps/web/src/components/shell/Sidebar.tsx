@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   BookMarked,
   Library as LibraryIcon,
@@ -7,9 +7,11 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
-  Settings
+  Settings,
+  Trash2
 } from "lucide-react";
 import { useSessions, type GenerationSessionSummary } from "../../hooks/useSessions.js";
+import { deleteGenerationSession } from "../../services/sessionApi.js";
 
 interface SidebarProps {
   expanded: boolean;
@@ -18,8 +20,11 @@ interface SidebarProps {
 
 export function Sidebar({ expanded, onToggle }: SidebarProps) {
   const location = useLocation();
+  const navigate = useNavigate();
   const { sessions, loading } = useSessions();
   const [now, setNow] = useState(() => Date.now());
+  const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -27,6 +32,23 @@ export function Sidebar({ expanded, onToggle }: SidebarProps) {
   }, []);
 
   const grouped = groupSessions(sessions, now);
+
+  async function handleDeleteSession(session: GenerationSessionSummary) {
+    const confirmed = window.confirm(`Delete "${session.title || "Untitled story"}" from sessions?`);
+    if (!confirmed) return;
+    setDeleteError(null);
+    setDeletingSessionId(session.sessionDocId);
+    try {
+      await deleteGenerationSession(session.sessionDocId);
+      const activeSession = location.pathname === "/create"
+        && new URLSearchParams(location.search).get("session") === session.id;
+      if (activeSession) navigate("/create", { replace: true });
+    } catch (caught) {
+      setDeleteError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setDeletingSessionId(null);
+    }
+  }
 
   return (
     <aside
@@ -91,6 +113,7 @@ export function Sidebar({ expanded, onToggle }: SidebarProps) {
         {!loading && sessions.length === 0 && (
           <p className="side-rail__empty">No sessions yet. Start one from Create.</p>
         )}
+        {deleteError && <p className="side-rail__empty side-rail__empty--error">{deleteError}</p>}
         {!loading && grouped.map((bucket) => (
           <div key={bucket.id} className="side-rail__bucket">
             <p className="side-rail__bucket-label">{bucket.label}</p>
@@ -99,10 +122,12 @@ export function Sidebar({ expanded, onToggle }: SidebarProps) {
                 <SessionItem
                   key={session.id}
                   session={session}
+                  deleting={deletingSessionId === session.sessionDocId}
                   active={
                     location.pathname === "/create" &&
                     new URLSearchParams(location.search).get("session") === session.id
                   }
+                  onDelete={handleDeleteSession}
                 />
               ))}
             </ul>
@@ -132,10 +157,20 @@ function SideLink({ to, icon, label }: { to: string; icon: React.ReactNode; labe
   );
 }
 
-function SessionItem({ session, active }: { session: GenerationSessionSummary; active: boolean }) {
+function SessionItem({
+  session,
+  active,
+  deleting,
+  onDelete
+}: {
+  session: GenerationSessionSummary;
+  active: boolean;
+  deleting: boolean;
+  onDelete: (session: GenerationSessionSummary) => void;
+}) {
   const href = `/create?session=${encodeURIComponent(session.id)}`;
   return (
-    <li>
+    <li className="side-rail__session-row">
       <Link
         to={href}
         className={active ? "side-rail__session side-rail__session--active" : "side-rail__session"}
@@ -144,6 +179,16 @@ function SessionItem({ session, active }: { session: GenerationSessionSummary; a
         <BookMarked size={13} strokeWidth={1.6} aria-hidden="true" />
         <span className="side-rail__session-title">{session.title || "Untitled story"}</span>
       </Link>
+      <button
+        type="button"
+        className="side-rail__session-delete"
+        disabled={deleting}
+        onClick={() => onDelete(session)}
+        aria-label={`Delete ${session.title || "session"}`}
+        title="Delete session"
+      >
+        <Trash2 size={13} strokeWidth={1.8} aria-hidden="true" />
+      </button>
     </li>
   );
 }

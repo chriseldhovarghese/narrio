@@ -9,6 +9,7 @@ describe("shouldCreateStoryForJobChange", () => {
 
   it("ignores non-finalized jobs and already-linked jobs", () => {
     expect(shouldCreateStoryForJobChange({ after: { status: "PENDING" } })).toBe(false);
+    expect(shouldCreateStoryForJobChange({ after: { status: "PREVIEW_READY" } })).toBe(false);
     expect(
       shouldCreateStoryForJobChange({ after: { status: "DONE", storyId: "story-1" } })
     ).toBe(false);

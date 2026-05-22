@@ -37,11 +37,6 @@ export function Create() {
   }, [chat.jobId, sessionJobId]);
 
   const finalized = chat.jobStatus === "DONE" || chat.storyId !== null;
-  const canFinalize =
-    Boolean(chat.jobId) &&
-    chat.draftDocument.trim().length > 0 &&
-    chat.status === "idle" &&
-    !finalized;
 
   return (
     <section className={`create-shell create-shell--${mode}`} aria-labelledby="create-title">
@@ -90,18 +85,18 @@ export function Create() {
                 <ChatPane
                   messages={chat.messages}
                   status={chat.status}
+                  jobStatus={chat.jobStatus}
+                  activity={chat.activity}
                   onSend={chat.sendMessage}
                 />
               </div>
               <div className="create-active__document">
                 <DocumentPane
                   draftDocument={chat.draftDocument}
+                  previewSsml={chat.previewSsml}
                   jobStatus={chat.jobStatus}
-                  canFinalize={canFinalize}
-                  finalizing={chat.status === "finalizing"}
-                  onFinalize={async () => {
-                    await chat.finalize();
-                  }}
+                  saving={chat.status === "saving"}
+                  onSavePreview={chat.savePreview}
                 />
                 {finalized && chat.storyId && (
                   <motion.div

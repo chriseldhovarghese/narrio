@@ -14,6 +14,9 @@ export type GenerationJobStatus =
   | "COMPILING"
   | "EXPORTING"
   | "PARSING"
+  | "PREVIEWING"
+  | "PREVIEW_READY"
+  | "PUBLISHING"
   | "DONE"
   | "FAILED"
   | "NEEDS_REVIEW";
@@ -49,6 +52,7 @@ export interface RunTrackBImportOptions {
   file: Uint8Array;
   extraction: ExtractPdfTextOptions;
   enrichChunk?: (input: EnricherInput) => Promise<EnricherOutput>;
+  enrichConcurrency?: number;
   chunkMaxCharacters?: number;
   now?: () => Date;
 }
@@ -330,12 +334,13 @@ export async function runTrackBImport(options: RunTrackBImportOptions): Promise<
 
   emit("ENRICHING", `Enriching ${chunks.length} extracted chunk${chunks.length === 1 ? "" : "s"}.`);
   const enrichChunk = options.enrichChunk ?? enrich;
-  const enrichedChunks: EnricherOutput[] = [];
-
-  for (let index = 0; index < chunks.length; index += 1) {
-    const chunkText = chunks[index] ?? "";
-    const previousChunkTail = index > 0 ? tail(chunks[index - 1] ?? "", 500) : undefined;
-    const enriched = await enrichChunk({
+  const enrichedChunks = await mapWithConcurrency(
+    chunks.map((chunkText, index) => ({
+      chunkText,
+      previousChunkTail: index > 0 ? tail(chunks[index - 1] ?? "", 500) : undefined
+    })),
+    normalizeConcurrency(options.enrichConcurrency ?? readPositiveInteger(process.env.NARRIO_IMPORT_ENRICH_CONCURRENCY) ?? 3),
+    async ({ chunkText, previousChunkTail }) => enrichChunk({
       chunkText,
       chapterContext: {
         mood: options.job.defaultMood,
@@ -345,9 +350,8 @@ export async function runTrackBImport(options: RunTrackBImportOptions): Promise<
       ...(previousChunkTail ? { previousChunkTail } : {}),
       characters: [],
       ageRange: options.job.ageRange
-    });
-    enrichedChunks.push(enriched);
-  }
+    })
+  );
 
   emit("COMPILING", "Compiling enriched chunks to Narrio Markdown and SSML.");
   const nmd = assembleTrackBNmd(options.job, enrichedChunks.map((chunk) => chunk.enrichedNmd));
@@ -440,6 +444,42 @@ function splitLongParagraph(paragraph: string, maxCharacters: number): string[] 
 
   if (current) chunks.push(current);
   return chunks;
+}
+
+async function mapWithConcurrency<T, U>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<U>
+): Promise<U[]> {
+  const results = new Array<U>(items.length);
+  let cursor = 0;
+  const workerCount = Math.min(items.length, normalizeConcurrency(concurrency));
+
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (cursor < items.length) {
+        const index = cursor;
+        cursor += 1;
+        const item = items[index];
+        if (item === undefined) continue;
+        results[index] = await worker(item, index);
+      }
+    })
+  );
+
+  return results;
+}
+
+function normalizeConcurrency(value: number): number {
+  if (!Number.isFinite(value)) return 1;
+  return Math.max(1, Math.min(6, Math.floor(value)));
+}
+
+function readPositiveInteger(value: string | undefined): number | undefined {
+  if (!value?.trim()) return undefined;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0) return undefined;
+  return Math.floor(parsed);
 }
 
 function chapterMetadataLine(job: TrackBImportJob): string {

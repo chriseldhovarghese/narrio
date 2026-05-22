@@ -28,12 +28,19 @@ interface GenerationJobData {
   sessionId?: unknown;
   enrichedNmd?: unknown;
   finalNmd?: unknown;
+  finalNmdPreview?: unknown;
   nmd?: unknown;
+  outputs?: unknown;
+  contentHash?: unknown;
+  contentVersion?: unknown;
+  contentCharCount?: unknown;
+  contentWordCount?: unknown;
   preferences?: unknown;
   fileName?: unknown;
 }
 
 const FINALIZED_STATUSES = new Set<string>(["DONE", "FINALIZED"]);
+const INLINE_STORY_NMD_MAX_CHARACTERS = 80_000;
 
 export async function createStoryFromJob(
   options: CreateStoryFromJobOptions
@@ -55,12 +62,13 @@ export async function createStoryFromJob(
   }
 
   const uid = String(job.uid ?? "").trim();
-  const finalNmd = resolveFinalNmd(job);
+  const finalNmd = await resolveFinalNmd(job, options.storage);
   if (!uid || !finalNmd.trim()) {
     return { storyId: "", created: false, reason: "missing-nmd" };
   }
 
   const storyRef = options.firestore.collection("stories").doc();
+  const outputRefs = readOutputRefs(job.outputs);
   const metadata = extractTitleSynopsis(finalNmd, fallbackTitleFromJob(job));
   const coverOptions: StoryCoverArtOptions = {};
   const bucket = options.storage?.bucket();
@@ -94,7 +102,18 @@ export async function createStoryFromJob(
     status: "MODULARIZING",
     source,
     jobId: options.jobId,
-    finalNmd,
+    finalNmd: inlineStoryNmd(finalNmd),
+    finalNmdPreview: previewText(finalNmd),
+    ...(outputRefs.nmdPath ? { finalNmdPath: outputRefs.nmdPath } : {}),
+    ...(outputRefs.nmdBucket ? { finalNmdBucket: outputRefs.nmdBucket } : {}),
+    ...(outputRefs.manifestPath ? { finalNmdManifestPath: outputRefs.manifestPath } : {}),
+    ...(outputRefs.manifestBucket ? { finalNmdManifestBucket: outputRefs.manifestBucket } : {}),
+    ...(outputRefs.ssmlPath ? { ssmlPath: outputRefs.ssmlPath } : {}),
+    ...(outputRefs.ssmlBucket ? { ssmlBucket: outputRefs.ssmlBucket } : {}),
+    ...(typeof job.contentHash === "string" ? { contentHash: job.contentHash } : {}),
+    ...(typeof job.contentVersion === "number" ? { contentVersion: job.contentVersion } : {}),
+    ...(typeof job.contentCharCount === "number" ? { contentCharCount: job.contentCharCount } : {}),
+    ...(typeof job.contentWordCount === "number" ? { contentWordCount: job.contentWordCount } : {}),
     estimatedDurationSec: estimateDurationSeconds(finalNmd),
     moduleCount: 0,
     progress: null,
@@ -140,11 +159,47 @@ export async function createStoryFromJob(
   });
 }
 
-function resolveFinalNmd(job: GenerationJobData): string {
+async function resolveFinalNmd(job: GenerationJobData, storage: Storage | undefined): Promise<string> {
   for (const value of [job.finalNmd, job.enrichedNmd, job.nmd]) {
     if (typeof value === "string" && value.trim()) return value;
   }
-  return "";
+  const refs = readOutputRefs(job.outputs);
+  if (!refs.nmdPath || !storage) return "";
+  const bucket = refs.nmdBucket ? storage.bucket(refs.nmdBucket) : storage.bucket();
+  const [buffer] = await bucket.file(refs.nmdPath).download();
+  return buffer.toString("utf8");
+}
+
+function readOutputRefs(value: unknown): {
+  nmdPath?: string;
+  nmdBucket?: string;
+  ssmlPath?: string;
+  ssmlBucket?: string;
+  manifestPath?: string;
+  manifestBucket?: string;
+} {
+  if (!isRecord(value)) return {};
+  return {
+    ...(typeof value["nmdPath"] === "string" && value["nmdPath"].trim() ? { nmdPath: value["nmdPath"].trim() } : {}),
+    ...(typeof value["nmdBucket"] === "string" && value["nmdBucket"].trim() ? { nmdBucket: value["nmdBucket"].trim() } : {}),
+    ...(typeof value["ssmlPath"] === "string" && value["ssmlPath"].trim() ? { ssmlPath: value["ssmlPath"].trim() } : {}),
+    ...(typeof value["ssmlBucket"] === "string" && value["ssmlBucket"].trim() ? { ssmlBucket: value["ssmlBucket"].trim() } : {}),
+    ...(typeof value["manifestPath"] === "string" && value["manifestPath"].trim()
+      ? { manifestPath: value["manifestPath"].trim() }
+      : {}),
+    ...(typeof value["manifestBucket"] === "string" && value["manifestBucket"].trim()
+      ? { manifestBucket: value["manifestBucket"].trim() }
+      : {})
+  };
+}
+
+function inlineStoryNmd(nmd: string): string {
+  return nmd.length <= INLINE_STORY_NMD_MAX_CHARACTERS ? nmd : "";
+}
+
+function previewText(nmd: string): string {
+  if (nmd.length <= INLINE_STORY_NMD_MAX_CHARACTERS) return nmd;
+  return nmd.slice(0, INLINE_STORY_NMD_MAX_CHARACTERS);
 }
 
 function normalizeSource(track: unknown): StorySource {

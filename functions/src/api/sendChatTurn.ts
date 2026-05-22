@@ -1,6 +1,11 @@
-import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore, type DocumentReference } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { compileNmd } from "@narrio/shared";
 import { createVertexGeminiClient, runChatTurn, type ChatMessage } from "@narrio/relay/pipeline";
+import {
+  prepareGenerationPreviewForUser,
+  publishGenerationJobForUser
+} from "./generationPreview.js";
 
 export interface SendChatTurnRequest {
   jobId: string;
@@ -8,7 +13,7 @@ export interface SendChatTurnRequest {
 }
 
 export const sendChatTurn = onCall<SendChatTurnRequest>(
-  { timeoutSeconds: 120, memory: "512MiB" },
+  { timeoutSeconds: 300, memory: "1GiB" },
   async (request) => {
     if (!request.auth?.uid) {
       throw new HttpsError("unauthenticated", "Sign in to chat.");
@@ -50,57 +55,188 @@ export const sendChatTurn = onCall<SendChatTurnRequest>(
       createdAt: FieldValue.serverTimestamp()
     });
 
+    if (isPreparePreviewRequest(request.data.message)) {
+      const pendingAction = String(job["pendingAction"] ?? "");
+      if (pendingAction !== "prepare_preview") {
+        const reply = "I can prepare the final preview now. I will show you the Narrio script and the ElevenLabs SSML before it goes to the library. Reply yes when you want me to prepare it.";
+        await jobRef.collection("messages").add({
+          role: "assistant",
+          content: reply,
+          createdAt: FieldValue.serverTimestamp()
+        });
+        await jobRef.set(
+          {
+            pendingAction: "prepare_preview",
+            activity: FieldValue.delete(),
+            updatedAt: FieldValue.serverTimestamp()
+          },
+          { merge: true }
+        );
+        return {
+          reply,
+          document: String(job["enrichedNmd"] ?? job["draftDocument"] ?? "")
+        };
+      }
+    }
+
+    if (String(job["pendingAction"] ?? "") === "prepare_preview" && isConfirmation(request.data.message)) {
+      await jobRef.set(
+        {
+          activity: "PREVIEWING",
+          pendingAction: FieldValue.delete(),
+          updatedAt: FieldValue.serverTimestamp()
+        },
+        { merge: true }
+      );
+      try {
+        const preview = await prepareGenerationPreviewForUser({
+          firestore,
+          jobId: request.data.jobId,
+          uid: request.auth.uid
+        });
+        const reply = preview.status === "PREVIEW_READY"
+          ? "The final preview is ready. Review the Narrio script and ElevenLabs SSML on the right. You can ask me for changes, edit the script directly, or tell me to send it to the library."
+          : "I prepared a preview, but it needs review before it can be sent to the library.";
+        await jobRef.collection("messages").add({
+          role: "assistant",
+          content: reply,
+          createdAt: FieldValue.serverTimestamp()
+        });
+        await clearJobActivity(jobRef);
+        return {
+          reply,
+          document: preview.nmd
+        };
+      } catch (caught) {
+        await clearJobActivity(jobRef);
+        throw caught;
+      }
+    }
+
+    if (isPublishRequest(request.data.message)) {
+      await jobRef.set(
+        { activity: "PUBLISHING", updatedAt: FieldValue.serverTimestamp() },
+        { merge: true }
+      );
+      try {
+        await publishGenerationJobForUser({
+          firestore,
+          jobId: request.data.jobId,
+          uid: request.auth.uid
+        });
+        const reply = "Sent to the library. I will keep the session here, and the finished journey will appear as soon as the library pipeline links it.";
+        await jobRef.collection("messages").add({
+          role: "assistant",
+          content: reply,
+          createdAt: FieldValue.serverTimestamp()
+        });
+        await clearJobActivity(jobRef);
+        return {
+          reply,
+          document: String(job["enrichedNmd"] ?? job["draftDocument"] ?? "")
+        };
+      } catch (caught) {
+        await clearJobActivity(jobRef);
+        throw caught;
+      }
+    }
+
     const llm = createVertexGeminiClient();
     const preferences = (job["preferences"] ?? undefined) as Parameters<typeof runChatTurn>[0]["preferences"];
-    const webContext = await searchWebForChatTurn(request.data.message);
-    const result = await runChatTurn(
-      {
-        jobId: request.data.jobId,
-        history,
-        userMessage: request.data.message,
-        draftDocument: String(job["draftDocument"] ?? ""),
-        ...(webContext ? { webContext } : {}),
-        ...(preferences ? { preferences } : {})
-      },
-      { llm }
-    );
-
-    await jobRef.collection("messages").add({
-      role: "assistant",
-      content: result.assistantMessage.content,
-      createdAt: FieldValue.serverTimestamp(),
-      tokens: result.tokens ?? null
-    });
-
-    const titlePatch = sessionTitlePatch(job, request.data.message);
+    const willSearchWeb = shouldSearchWeb(request.data.message);
     await jobRef.set(
       {
-        draftDocument: result.updatedDocument,
-        ...titlePatch,
+        activity: willSearchWeb ? "SEARCHING_WEB" : "WRITING",
         updatedAt: FieldValue.serverTimestamp()
       },
       { merge: true }
     );
-
-    const sessionId = typeof job["sessionId"] === "string" ? job["sessionId"].trim() : "";
-    if (sessionId) {
-      await firestore.collection("sessions").doc(sessionId).set(
+    try {
+      const webContext = await searchWebForChatTurn(request.data.message);
+      await jobRef.set(
+        { activity: "WRITING", updatedAt: FieldValue.serverTimestamp() },
+        { merge: true }
+      );
+      const previewMode = String(job["status"] ?? "") === "PREVIEW_READY";
+      const result = await runChatTurn(
         {
-          status: "ACTIVE",
+          jobId: request.data.jobId,
+          history,
+          userMessage: request.data.message,
+          draftDocument: previewMode
+            ? String(job["enrichedNmd"] ?? job["draftDocument"] ?? "")
+            : String(job["draftDocument"] ?? ""),
+          ...(webContext ? { webContext } : {}),
+          ...(preferences ? { preferences } : {})
+        },
+        {
+          llm,
+          ...(previewMode ? { systemPrompt: PREVIEW_REVISION_PROMPT } : {})
+        }
+      );
+
+      await jobRef.collection("messages").add({
+        role: "assistant",
+        content: result.assistantMessage.content,
+        createdAt: FieldValue.serverTimestamp(),
+        tokens: result.tokens ?? null
+      });
+
+      const titlePatch = sessionTitlePatch(job, request.data.message);
+      const previewPatch = previewMode
+        ? {
+            enrichedNmd: result.updatedDocument,
+            previewSsml: compileNmd(result.updatedDocument).ssml,
+            previewEditedAt: FieldValue.serverTimestamp()
+          }
+        : { draftDocument: result.updatedDocument };
+      await jobRef.set(
+        {
+          ...previewPatch,
           ...titlePatch,
-          updatedAt: FieldValue.serverTimestamp(),
-          lastMessageAt: FieldValue.serverTimestamp()
+          activity: FieldValue.delete(),
+          updatedAt: FieldValue.serverTimestamp()
         },
         { merge: true }
       );
-    }
 
-    return {
-      reply: result.assistantMessage.content,
-      document: result.updatedDocument
-    };
+      const sessionId = typeof job["sessionId"] === "string" ? job["sessionId"].trim() : "";
+      if (sessionId) {
+        await firestore.collection("sessions").doc(sessionId).set(
+          {
+            status: "ACTIVE",
+            ...titlePatch,
+            updatedAt: FieldValue.serverTimestamp(),
+            lastMessageAt: FieldValue.serverTimestamp()
+          },
+          { merge: true }
+        );
+      }
+
+      return {
+        reply: result.assistantMessage.content,
+        document: result.updatedDocument
+      };
+    } catch (caught) {
+      await clearJobActivity(jobRef);
+      throw caught;
+    }
   }
 );
+
+const PREVIEW_REVISION_PROMPT = `You are Narrio's final-script editor. The creator is reviewing a Narrio Markdown script that may already contain narration directives such as [laughs], [whispers], [excited], and chapter metadata blocks.
+
+Rules:
+- Respond as a concise collaborator.
+- Preserve valid Narrio Markdown and all useful ElevenLabs-style bracket cues unless the creator asks to change them.
+- Make only the requested revision.
+- Keep the full updated final script in the document field.
+
+Output format (strict JSON, no prose around it):
+{
+  "reply": "<your short conversational reply to the creator>",
+  "document": "<the FULL updated Narrio Markdown final script>"
+}`;
 
 function sessionTitlePatch(
   job: Record<string, unknown>,
@@ -189,10 +325,32 @@ function looksNewsy(message: string): boolean {
   return /\b(latest|current|today|news|recent|this week|this month|2026)\b/iu.test(message);
 }
 
+function isPreparePreviewRequest(message: string): boolean {
+  return /\b(finalize|finalise|prepare final|final preview|show final|finish this|done with draft|ready to finish|we'?re done|we are done|i'?m done|i am done)\b/iu.test(message);
+}
+
+function isPublishRequest(message: string): boolean {
+  return /\b(send|publish|move|add)\b.{0,40}\b(library|journey)\b|\b(library|journey)\b.{0,40}\b(send|publish|move|add)\b/iu.test(message);
+}
+
+function isConfirmation(message: string): boolean {
+  return /^(yes|yep|yeah|ok|okay|sure|do it|go ahead|prepare it|finalize it|finalise it)\.?$/iu.test(message.trim());
+}
+
 async function safeReadText(response: Response): Promise<string> {
   try {
     return (await response.text()).replace(/\s+/gu, " ").trim().slice(0, 400);
   } catch {
     return "unreadable response body";
   }
+}
+
+async function clearJobActivity(jobRef: DocumentReference): Promise<void> {
+  await jobRef.set(
+    {
+      activity: FieldValue.delete(),
+      updatedAt: FieldValue.serverTimestamp()
+    },
+    { merge: true }
+  );
 }

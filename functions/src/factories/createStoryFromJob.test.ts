@@ -92,6 +92,10 @@ class FakeFile {
     this.saved = body;
   }
 
+  async download(): Promise<[Buffer]> {
+    return [Buffer.from(this.saved, "utf8")];
+  }
+
   publicUrl(): string {
     return `https://storage.test/${this.saved.length}.svg`;
   }
@@ -101,6 +105,8 @@ class FakeBucket {
   readonly files = new Map<string, FakeFile>();
 
   file(path: string): FakeFile {
+    const existing = this.files.get(path);
+    if (existing) return existing;
     const file = new FakeFile();
     this.files.set(path, file);
     return file;
@@ -175,5 +181,51 @@ describe("createStoryFromJob", () => {
       reason: "already-linked"
     });
     expect(firestore.docs.has("stories/stories-1")).toBe(false);
+  });
+
+  it("creates a story from Storage-backed NMD without storing the full book inline", async () => {
+    const firestore = new FakeFirestore();
+    const storage = new FakeStorage();
+    const largeNmd = `${sampleNmd}\n\n${"Pip measured flour beside the humming oven. ".repeat(2_200)}`;
+    storage.fakeBucket.file("users/user-1/generated/job-1.nmd").saved = largeNmd;
+    firestore.docs.set("generationJobs/job-1", {
+      uid: "user-1",
+      track: "import",
+      status: "DONE",
+      outputs: {
+        nmdPath: "users/user-1/generated/job-1.nmd",
+        nmdBucket: "narrio-dev.appspot.com",
+        ssmlPath: "users/user-1/generated/job-1.ssml",
+        ssmlBucket: "narrio-dev.appspot.com",
+        manifestPath: "users/user-1/generated/job-1.manifest.json",
+        manifestBucket: "narrio-dev.appspot.com"
+      },
+      contentHash: "abc123",
+      contentVersion: 1,
+      contentCharCount: largeNmd.length,
+      contentWordCount: 12_000
+    });
+
+    const result = await createStoryFromJob({
+      firestore: firestore as unknown as Firestore,
+      storage: storage as unknown as Storage,
+      jobId: "job-1",
+      coverGenerator: async () => ({
+        svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 800"></svg>',
+        bytes: 78,
+        droppedPatterns: []
+      })
+    });
+
+    expect(result.created).toBe(true);
+    const story = firestore.docs.get("stories/stories-1");
+    expect(story?.["finalNmd"]).toBe("");
+    expect(String(story?.["finalNmdPreview"])).toHaveLength(80_000);
+    expect(story?.["finalNmdPath"]).toBe("users/user-1/generated/job-1.nmd");
+    expect(story?.["finalNmdBucket"]).toBe("narrio-dev.appspot.com");
+    expect(story?.["finalNmdManifestPath"]).toBe("users/user-1/generated/job-1.manifest.json");
+    expect(story?.["ssmlPath"]).toBe("users/user-1/generated/job-1.ssml");
+    expect(story?.["contentHash"]).toBe("abc123");
+    expect(story?.["contentCharCount"]).toBe(largeNmd.length);
   });
 });

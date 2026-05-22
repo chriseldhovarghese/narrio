@@ -1,29 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   createGenerationJob,
-  finalizeGenerationJob,
   sendChatTurn,
   subscribeToJobDocument,
   subscribeToJobMessages,
+  updateGenerationPreview,
   type ChatMessageDoc
 } from "../services/generationApi.js";
 import { isFirebaseConfigured } from "../services/firebase.js";
 import { uploadImportFile, type UploadImportResult } from "../services/importApi.js";
 
-export type ChatStatus = "idle" | "creating" | "uploading" | "sending" | "finalizing" | "error";
-export type JobStatus = "PENDING" | "EXTRACTING" | "STRUCTURING" | "VALIDATING" | "ENRICHING" | "COMPILING" | "DONE" | "NEEDS_REVIEW" | "FAILED";
+export type ChatStatus = "idle" | "creating" | "uploading" | "sending" | "saving" | "error";
+export type JobStatus = "PENDING" | "EXTRACTING" | "STRUCTURING" | "VALIDATING" | "ENRICHING" | "COMPILING" | "PREVIEWING" | "PREVIEW_READY" | "PUBLISHING" | "DONE" | "NEEDS_REVIEW" | "FAILED";
 
 export interface UseGenerationChatResult {
   jobId: string | null;
   storyId: string | null;
   messages: ChatMessageDoc[];
   draftDocument: string;
+  previewSsml: string;
   jobStatus: JobStatus;
+  activity: string | null;
   status: ChatStatus;
   errorMessage: string | null;
   firebaseConfigured: boolean;
   sendMessage: (text: string, file?: File | null) => Promise<void>;
-  finalize: () => Promise<void>;
+  savePreview: (nmd: string) => Promise<void>;
   importFile: (file: File) => Promise<UploadImportResult>;
 }
 
@@ -49,7 +51,9 @@ export function useGenerationChat(options: UseGenerationChatOptions = {}): UseGe
     normalizedInitialJobId ? [] : [PLACEHOLDER_GREETING]
   );
   const [draftDocument, setDraftDocument] = useState("");
+  const [previewSsml, setPreviewSsml] = useState("");
   const [jobStatus, setJobStatus] = useState<JobStatus>("PENDING");
+  const [activity, setActivity] = useState<string | null>(null);
   const [status, setStatus] = useState<ChatStatus>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const firebaseConfigured = isFirebaseConfigured();
@@ -63,7 +67,9 @@ export function useGenerationChat(options: UseGenerationChatOptions = {}): UseGe
     setJobId(nextJobId);
     setStoryId(null);
     setDraftDocument("");
+    setPreviewSsml("");
     setJobStatus("PENDING");
+    setActivity(null);
     setStatus("idle");
     setErrorMessage(null);
     setMessages(nextJobId ? [] : [PLACEHOLDER_GREETING]);
@@ -78,7 +84,9 @@ export function useGenerationChat(options: UseGenerationChatOptions = {}): UseGe
     });
     unsubDoc.current = subscribeToJobDocument(jobId, (snap) => {
       setDraftDocument(snap.document);
+      setPreviewSsml(snap.previewSsml);
       setJobStatus(snap.status as JobStatus);
+      setActivity(snap.activity);
       setStoryId(snap.storyId);
     });
     return () => {
@@ -139,12 +147,12 @@ export function useGenerationChat(options: UseGenerationChatOptions = {}): UseGe
     [activateJob, firebaseConfigured, jobId]
   );
 
-  const finalize = useCallback(async () => {
+  const savePreview = useCallback(async (nmd: string) => {
     if (!jobId || !firebaseConfigured) return;
     setErrorMessage(null);
-    setStatus("finalizing");
+    setStatus("saving");
     try {
-      await finalizeGenerationJob(jobId);
+      await updateGenerationPreview({ jobId, nmd });
       setStatus("idle");
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : String(caught);
@@ -182,12 +190,14 @@ export function useGenerationChat(options: UseGenerationChatOptions = {}): UseGe
     storyId,
     messages,
     draftDocument,
+    previewSsml,
     jobStatus,
+    activity,
     status,
     errorMessage,
     firebaseConfigured,
     sendMessage,
-    finalize,
+    savePreview,
     importFile
   };
 }

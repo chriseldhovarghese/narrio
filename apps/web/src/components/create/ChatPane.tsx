@@ -1,23 +1,25 @@
 import { ArrowRight, FileText, FileUp, Hexagon, Plus, Send, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { ChatMessageDoc } from "../../services/generationApi.js";
-import type { ChatStatus } from "../../hooks/useGenerationChat.js";
+import type { ChatStatus, JobStatus } from "../../hooks/useGenerationChat.js";
 
 interface ChatPaneProps {
   messages: ChatMessageDoc[];
   status: ChatStatus;
+  jobStatus: JobStatus;
+  activity: string | null;
   onSend: (text: string, file?: File | null) => Promise<void>;
 }
 
 const THINKING_PHRASES = [
-  "Thinking...",
+  "Writing the next beat...",
   "Mapping story logic...",
   "Finding the emotional turn...",
   "Writing the next beat...",
   "Checking narration cues..."
 ];
 
-export function ChatPane({ messages, status, onSend }: ChatPaneProps) {
+export function ChatPane({ messages, status, jobStatus, activity, onSend }: ChatPaneProps) {
   const [input, setInput] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [importStatus, setImportStatus] = useState<"idle" | "attached" | "uploading" | "error">("idle");
@@ -25,22 +27,35 @@ export function ChatPane({ messages, status, onSend }: ChatPaneProps) {
   const [thinkingIndex, setThinkingIndex] = useState(0);
   const threadRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const latestAssistantId = [...messages].reverse().find((message) => message.role === "assistant")?.id ?? null;
 
   useEffect(() => {
     const element = threadRef.current;
     if (element) element.scrollTop = element.scrollHeight;
   }, [messages.length]);
 
-  const busy = status === "creating" || status === "sending" || status === "uploading";
+  const busy = status === "creating" || status === "sending" || status === "uploading" || status === "saving";
+  const working = busy || Boolean(activity);
+  const searching = activity === "SEARCHING_WEB";
+  const preparing = activity === "PREVIEWING" || jobStatus === "PREVIEWING";
+  const publishing = activity === "PUBLISHING" || jobStatus === "PUBLISHING";
   const thinkingPhrase =
     status === "creating"
       ? "Starting a new story..."
       : status === "uploading"
         ? "Uploading source..."
-        : THINKING_PHRASES[thinkingIndex];
+        : status === "saving"
+          ? "Saving preview..."
+          : searching
+            ? "Searching the web..."
+            : preparing
+              ? "Preparing final preview..."
+              : publishing
+                ? "Sending to library..."
+                : THINKING_PHRASES[thinkingIndex];
 
   useEffect(() => {
-    if (!busy) {
+    if (!working) {
       setThinkingIndex(0);
       return;
     }
@@ -48,11 +63,11 @@ export function ChatPane({ messages, status, onSend }: ChatPaneProps) {
       setThinkingIndex((current) => (current + 1) % THINKING_PHRASES.length);
     }, 1800);
     return () => window.clearInterval(timer);
-  }, [busy]);
+  }, [working]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if ((!input.trim() && !selectedFile) || busy) return;
+    if ((!input.trim() && !selectedFile) || working) return;
     const text = input;
     const file = selectedFile;
     setImportStatus(file ? "uploading" : "idle");
@@ -72,7 +87,7 @@ export function ChatPane({ messages, status, onSend }: ChatPaneProps) {
   function handlePick(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file || busy) return;
+    if (!file || working) return;
     setSelectedFile(file);
     setImportStatus("attached");
     setImportMessage(null);
@@ -86,8 +101,8 @@ export function ChatPane({ messages, status, onSend }: ChatPaneProps) {
           <h2>Narrio console</h2>
         </div>
         <div className="chat-pane__status-pill" aria-live="polite">
-          <span className={busy ? "chat-pane__status-dot chat-pane__status-dot--live" : "chat-pane__status-dot"} />
-          {busy ? "working" : "ready"}
+          <span className={working ? "chat-pane__status-dot chat-pane__status-dot--live" : "chat-pane__status-dot"} />
+          {searching ? "searching" : preparing ? "previewing" : publishing ? "publishing" : busy ? "working" : "ready"}
         </div>
       </div>
       <div className="chat-thread" ref={threadRef}>
@@ -98,13 +113,16 @@ export function ChatPane({ messages, status, onSend }: ChatPaneProps) {
               <header className="chat-message__role">
                 {message.role === "user" ? "You" : message.role === "assistant" ? "Narrio" : "System"}
               </header>
-              <p className="chat-message__body">{message.content}</p>
+              <MessageBody
+                content={message.content}
+                stream={message.role === "assistant" && message.id === latestAssistantId && !working}
+              />
             </div>
           </article>
         ))}
-        {busy && (
-          <article className="chat-message chat-message--assistant chat-message--pending">
-            <AssistantMarker active />
+        {working && (
+          <article className={`chat-message chat-message--assistant chat-message--pending${searching ? " chat-message--searching" : ""}`}>
+            {searching ? <SearchMarker /> : <AssistantMarker active />}
             <div className="chat-message__content">
               <header className="chat-message__role">Narrio</header>
               <p className="chat-message__body chat-message__body--thinking">{thinkingPhrase}</p>
@@ -131,7 +149,7 @@ export function ChatPane({ messages, status, onSend }: ChatPaneProps) {
             <button
               type="button"
               className="chat-attachment__remove"
-              disabled={busy}
+              disabled={working}
               onClick={() => {
                 setSelectedFile(null);
                 setImportStatus("idle");
@@ -160,13 +178,13 @@ export function ChatPane({ messages, status, onSend }: ChatPaneProps) {
             }
           }}
           placeholder="Describe the story, scene, cast, tone, or book source..."
-          disabled={busy}
+          disabled={working}
         />
         <div className="chat-composer__bar">
           <button
             type="button"
             className="chat-tool-button"
-            disabled={busy}
+            disabled={working}
             onClick={() => fileInputRef.current?.click()}
             aria-label="Import a file"
             title="Import a file"
@@ -174,9 +192,9 @@ export function ChatPane({ messages, status, onSend }: ChatPaneProps) {
             <Plus size={16} aria-hidden="true" />
             <FileUp size={14} aria-hidden="true" />
           </button>
-          <button type="submit" className="chat-send" disabled={(!input.trim() && !selectedFile) || busy}>
-            {busy ? <Sparkles size={15} aria-hidden="true" /> : <Send size={15} aria-hidden="true" />}
-            <span>{busy ? "Sending" : "Send"}</span>
+          <button type="submit" className="chat-send" disabled={(!input.trim() && !selectedFile) || working}>
+            {working ? <Sparkles size={15} aria-hidden="true" /> : <Send size={15} aria-hidden="true" />}
+            <span>{working ? "Sending" : "Send"}</span>
             <ArrowRight size={14} aria-hidden="true" />
           </button>
         </div>
@@ -204,4 +222,42 @@ function AssistantMarker({ active }: { active: boolean }) {
       <Hexagon className={active ? "assistant-marker__icon assistant-marker__icon--active" : "assistant-marker__icon"} size={19} />
     </div>
   );
+}
+
+function SearchMarker() {
+  return (
+    <div className="search-marker" aria-hidden="true">
+      <span />
+      <span />
+      <span />
+    </div>
+  );
+}
+
+function MessageBody({ content, stream }: { content: string; stream: boolean }) {
+  const [visible, setVisible] = useState(stream ? "" : content);
+
+  useEffect(() => {
+    if (!stream) {
+      setVisible(content);
+      return;
+    }
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setVisible(content);
+      return;
+    }
+
+    setVisible("");
+    let cursor = 0;
+    const chunkSize = Math.max(2, Math.ceil(content.length / 80));
+    const timer = window.setInterval(() => {
+      cursor = Math.min(content.length, cursor + chunkSize);
+      setVisible(content.slice(0, cursor));
+      if (cursor >= content.length) window.clearInterval(timer);
+    }, 18);
+    return () => window.clearInterval(timer);
+  }, [content, stream]);
+
+  return <p className="chat-message__body">{visible}</p>;
 }

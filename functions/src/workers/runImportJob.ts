@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { CompileNmdResult } from "@narrio/shared";
 import {
   runTrackBImport,
@@ -45,9 +46,23 @@ export interface JobStore {
       previousStatus?: GenerationJobStatus;
       message?: string;
       error?: { phase: GenerationJobStatus; message: string; recoverable: boolean };
-      outputs?: { nmdPath?: string; ssmlPath?: string };
+      outputs?: {
+        nmdPath?: string;
+        nmdBucket?: string;
+        ssmlPath?: string;
+        ssmlBucket?: string;
+        manifestPath?: string;
+        manifestBucket?: string;
+      };
       finalNmd?: string;
+      finalNmdPreview?: string;
       ssml?: string;
+      contentHash?: string;
+      contentVersion?: number;
+      contentCharCount?: number;
+      contentWordCount?: number;
+      ssmlCharCount?: number;
+      chunkCount?: number;
     }
   ): Promise<void>;
   recordEvent(jobId: string, event: PipelineStatusEvent): Promise<void>;
@@ -106,6 +121,8 @@ const DEFAULT_PREFERENCES = {
 } satisfies Required<Omit<NonNullable<RunImportJobOptions["defaults"]>, "defaultSoundscape">> & {
   defaultSoundscape: string | undefined;
 };
+const CONTENT_VERSION = 1;
+const PREVIEW_MAX_CHARACTERS = 16_000;
 
 export async function runImportJob(options: RunImportJobOptions): Promise<RunImportJobOutcome> {
   const now = options.now ?? (() => new Date());
@@ -156,6 +173,9 @@ export async function runImportJob(options: RunImportJobOptions): Promise<RunImp
   });
 
   try {
+    if (job.source.kind === "epub") {
+      throw new Error("EPUB import is not supported yet. Upload a PDF or plain text file.");
+    }
     const fileBytes = await options.fileStore.download(job.source.bucket, job.source.storagePath);
     const trackJob = buildTrackBJob(job, options.defaults);
     const runImport = options.runImport ?? runTrackBImport;
@@ -200,16 +220,43 @@ export async function runImportJob(options: RunImportJobOptions): Promise<RunImp
     const output = options.fileStore.resolveOutputBucket({ bucket: job.source.bucket, uid: job.uid });
     const nmdPath = `users/${job.uid}/generated/${job.id}.nmd`;
     const ssmlPath = `users/${job.uid}/generated/${job.id}.ssml`;
+    const manifestPath = `users/${job.uid}/generated/${job.id}.manifest.json`;
+    const nmdStats = buildContentStats(result.nmd);
+    const ssmlStats = buildContentStats(result.compiled.ssml);
+    const manifest = buildImportManifest({
+      job,
+      outputBucket: output.bucket,
+      nmdPath,
+      ssmlPath,
+      manifestPath,
+      result,
+      nmdStats,
+      ssmlStats,
+      createdAt: now().toISOString()
+    });
     await options.fileStore.upload(output.bucket, nmdPath, result.nmd, "text/plain; charset=utf-8");
     await options.fileStore.upload(output.bucket, ssmlPath, result.compiled.ssml, "application/ssml+xml");
+    await options.fileStore.upload(output.bucket, manifestPath, JSON.stringify(manifest, null, 2), "application/json; charset=utf-8");
 
     await options.jobStore.updateJobStatus(job.id, {
       status: "DONE",
       previousStatus: "COMPILING",
       message: "Import pipeline finished.",
-      outputs: { nmdPath, ssmlPath },
-      finalNmd: result.nmd,
-      ssml: result.compiled.ssml
+      outputs: {
+        nmdPath,
+        nmdBucket: output.bucket,
+        ssmlPath,
+        ssmlBucket: output.bucket,
+        manifestPath,
+        manifestBucket: output.bucket
+      },
+      finalNmdPreview: previewText(result.nmd),
+      contentHash: nmdStats.sha256,
+      contentVersion: CONTENT_VERSION,
+      contentCharCount: nmdStats.charCount,
+      contentWordCount: nmdStats.wordCount,
+      ssmlCharCount: ssmlStats.charCount,
+      chunkCount: result.chunks.length
     });
 
     return {
@@ -288,6 +335,78 @@ function encodeTextFileAsPdfExtraction(fileBytes: Uint8Array, fileName: string):
     pages: [{ pageNumber: 1, text }],
     metadata: { title: filenameToTitle(fileName), pageCount: 1 }
   }));
+}
+
+interface ContentStats {
+  sha256: string;
+  charCount: number;
+  wordCount: number;
+}
+
+function buildContentStats(value: string): ContentStats {
+  return {
+    sha256: createHash("sha256").update(value).digest("hex"),
+    charCount: value.length,
+    wordCount: value.split(/\s+/u).filter(Boolean).length
+  };
+}
+
+function previewText(value: string): string {
+  if (value.length <= PREVIEW_MAX_CHARACTERS) return value;
+  return value.slice(0, PREVIEW_MAX_CHARACTERS);
+}
+
+function buildImportManifest(input: {
+  job: ImportJobRecord;
+  outputBucket: string;
+  nmdPath: string;
+  ssmlPath: string;
+  manifestPath: string;
+  result: RunTrackBImportResult;
+  nmdStats: ContentStats;
+  ssmlStats: ContentStats;
+  createdAt: string;
+}): Record<string, unknown> {
+  return {
+    version: CONTENT_VERSION,
+    jobId: input.job.id,
+    uid: input.job.uid,
+    createdAt: input.createdAt,
+    source: {
+      kind: input.job.source.kind,
+      fileName: input.job.fileName,
+      bucket: input.job.source.bucket,
+      storagePath: input.job.source.storagePath,
+      contentType: input.job.source.contentType
+    },
+    nmd: {
+      bucket: input.outputBucket,
+      path: input.nmdPath,
+      ...input.nmdStats,
+      previewCharCount: Math.min(PREVIEW_MAX_CHARACTERS, input.nmdStats.charCount)
+    },
+    ssml: {
+      bucket: input.outputBucket,
+      path: input.ssmlPath,
+      ...input.ssmlStats
+    },
+    extraction: {
+      mode: input.result.extraction.mode,
+      pageCount: input.result.extraction.pages.length,
+      warnings: input.result.extraction.warnings,
+      removedRepeatedLineCount: input.result.extraction.removedRepeatedLines.length
+    },
+    chunks: input.result.chunks.map((chunk, index) => {
+      const enriched = input.result.enrichedChunks[index]?.enrichedNmd ?? "";
+      return {
+        index,
+        inputCharCount: chunk.length,
+        inputSha256: createHash("sha256").update(chunk).digest("hex"),
+        enrichedCharCount: enriched.length,
+        enrichedSha256: createHash("sha256").update(enriched).digest("hex")
+      };
+    })
+  };
 }
 
 function filenameToTitle(fileName: string): string {

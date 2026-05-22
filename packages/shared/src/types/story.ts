@@ -27,7 +27,22 @@ export interface Story {
   status: StoryStatus;
   source: StorySource;
   jobId: string;
+  /**
+   * Backward-compatible inline NMD. For large stories this may be empty or a
+   * preview only; use finalNmdPath/finalNmdManifestPath for full content.
+   */
   finalNmd: string;
+  finalNmdPreview?: string;
+  finalNmdPath?: string | null;
+  finalNmdBucket?: string | null;
+  finalNmdManifestPath?: string | null;
+  finalNmdManifestBucket?: string | null;
+  ssmlPath?: string | null;
+  ssmlBucket?: string | null;
+  contentHash?: string | null;
+  contentVersion?: number;
+  contentCharCount?: number;
+  contentWordCount?: number;
   estimatedDurationSec: number;
   moduleCount: number;
   progress: StoryProgress | null;

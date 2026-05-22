@@ -25,6 +25,11 @@ service cloud.firestore {
       match /events/{eventId} {
         allow read: if ownsUid(get(/databases/$(database)/documents/generationJobs/$(jobId)).data.uid);
       }
+
+      match /chunks/{chunkId} {
+        allow read: if ownsUid(get(/databases/$(database)/documents/generationJobs/$(jobId)).data.uid);
+        allow write: if false;
+      }
     }
 
     match /sessions/{sessionId} {

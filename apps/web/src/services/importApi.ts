@@ -14,6 +14,9 @@ export async function uploadImportFile(file: File): Promise<UploadImportResult> 
   const { storage } = getFirebase();
   const fileName = sanitizeFileName(file.name || "import");
   const kind = inferImportKind(file);
+  if (kind === "epub") {
+    throw new Error("EPUB import is not supported yet. Upload a PDF or plain text file.");
+  }
   const contentType = file.type || contentTypeForKind(kind);
   const storagePath = `users/${user.uid}/imports/${Date.now()}-${fileName}`;
   const objectRef = ref(storage, storagePath);

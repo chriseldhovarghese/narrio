@@ -14,6 +14,7 @@ import type { LlmModuleSlice, ModularizerInput, ModularizerOptions, TextUnit } f
 
 const WORDS_PER_SECOND_ESTIMATE = 2.6;
 export const MAX_MODULE_NMD_CHARACTERS = 1_600;
+export const MAX_LLM_MODULARIZER_NMD_CHARACTERS = 60_000;
 const MAX_NAME_LENGTH = 64;
 const FALLBACK_NAMES = [
   "The Opening Thread",
@@ -52,25 +53,27 @@ export async function modularizeNmd(
   const defaultMood = parsedDocument?.frontmatter.defaultMood ?? "neutral";
   const llm = options.llm ?? createVertexGeminiClient();
 
-  try {
-    const prompt = buildModularizerPrompt({
-      nmd,
-      storyId: input.storyId,
-      targetDurationSec,
-      minDurationSec: MODULE_MIN_DURATION_SEC,
-      maxDurationSec: MODULE_MAX_DURATION_SEC
-    });
-    const response = await llm.generateText({
-      model: "gemini-pro",
-      prompt,
-      temperature: 0.2,
-      maxOutputTokens: options.maxOutputTokens ?? 4096
-    });
-    const slices = parseModularizerResponse(response.text);
-    const modules = slices ? validateModuleSlices(slices, nmd, defaultMood) : null;
-    if (modules) return modules;
-  } catch {
-    // Invalid or unavailable LLM output should never block the backend pipeline.
+  if (nmd.length <= MAX_LLM_MODULARIZER_NMD_CHARACTERS) {
+    try {
+      const prompt = buildModularizerPrompt({
+        nmd,
+        storyId: input.storyId,
+        targetDurationSec,
+        minDurationSec: MODULE_MIN_DURATION_SEC,
+        maxDurationSec: MODULE_MAX_DURATION_SEC
+      });
+      const response = await llm.generateText({
+        model: "gemini-pro",
+        prompt,
+        temperature: 0.2,
+        maxOutputTokens: options.maxOutputTokens ?? 4096
+      });
+      const slices = parseModularizerResponse(response.text);
+      const modules = slices ? validateModuleSlices(slices, nmd, defaultMood) : null;
+      if (modules) return modules;
+    } catch {
+      // Invalid or unavailable LLM output should never block the backend pipeline.
+    }
   }
 
   return buildFallbackModules(nmd, targetDurationSec, defaultMood);

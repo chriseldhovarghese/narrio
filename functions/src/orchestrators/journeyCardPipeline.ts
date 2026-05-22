@@ -1,4 +1,5 @@
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
 import {
   DEFAULT_VOICE_PARAMS,
   type Module,
@@ -38,6 +39,8 @@ export interface JourneyStoryRecord {
   title: string;
   synopsis: string;
   finalNmd: string;
+  finalNmdPath?: string | null;
+  finalNmdBucket?: string | null;
   moduleCount: number;
   estimatedDurationSec: number;
 }
@@ -77,6 +80,7 @@ export interface JourneyCardStore {
 export interface RunJourneyCardPipelineOptions {
   store: JourneyCardStore;
   storyId: string;
+  contentStore?: StoryContentStore;
   modularize?: (input: ModularizerInput) => Promise<ModuleSpec[]>;
   writeBridges?: (input: BridgeWriterInput) => Promise<ModuleBridges>;
   formatSsml?: (input: FormatTtsSsmlInput) => string;
@@ -90,6 +94,10 @@ export interface RunJourneyCardPipelineOptions {
    * an already-READY story without flipping status back and forth.
    */
   forceRender?: boolean;
+}
+
+export interface StoryContentStore {
+  readText(bucket: string | null | undefined, path: string): Promise<string>;
 }
 
 export interface RunJourneyCardPipelineResult {
@@ -166,11 +174,22 @@ export function createFirestoreJourneyCardStore(firestore: Firestore): JourneyCa
   };
 }
 
+export function createFirebaseStoryContentStore(): StoryContentStore {
+  return {
+    async readText(bucketName, path) {
+      const bucket = bucketName ? getStorage().bucket(bucketName) : getStorage().bucket();
+      const [buffer] = await bucket.file(path).download();
+      return buffer.toString("utf8");
+    }
+  };
+}
+
 export async function runJourneyCardPipeline(
   options: RunJourneyCardPipelineOptions
 ): Promise<RunJourneyCardPipelineResult> {
   const story = await options.store.getStory(options.storyId);
-  if (!story || !story.finalNmd.trim()) {
+  const finalNmd = story ? await resolveStoryNmd(story, options.contentStore) : "";
+  if (!story || !finalNmd.trim()) {
     return {
       storyId: options.storyId,
       status: "SKIPPED",
@@ -187,9 +206,10 @@ export async function runJourneyCardPipeline(
     };
   }
 
+  const storyWithContent = { ...story, finalNmd };
   let modules = await options.store.listModules(options.storyId);
-  if (shouldRecreateModules(story.finalNmd, modules)) {
-    modules = await createModulesForStory(story, options);
+  if (shouldRecreateModules(finalNmd, modules)) {
+    modules = await createModulesForStory(storyWithContent, options);
   }
 
   const renderCandidates = selectInitialRenderModules(
@@ -255,6 +275,17 @@ function shouldRecreateModules(nmd: string, modules: readonly JourneyModuleRecor
   }
 
   return cursor !== nmd.length;
+}
+
+async function resolveStoryNmd(
+  story: JourneyStoryRecord,
+  contentStore: StoryContentStore | undefined
+): Promise<string> {
+  if (story.finalNmdPath) {
+    const store = contentStore ?? createFirebaseStoryContentStore();
+    return store.readText(story.finalNmdBucket, story.finalNmdPath);
+  }
+  return story.finalNmd;
 }
 
 async function createModulesForStory(
@@ -466,7 +497,9 @@ function normalizeStory(id: string, data: Record<string, unknown>): JourneyStory
     status: normalizeStoryStatus(data["status"]),
     title: String(data["title"] ?? "Untitled Story"),
     synopsis: String(data["synopsis"] ?? ""),
-    finalNmd: String(data["finalNmd"] ?? data["enrichedNmd"] ?? ""),
+    finalNmd: String(data["finalNmd"] ?? data["enrichedNmd"] ?? data["finalNmdPreview"] ?? ""),
+    finalNmdPath: typeof data["finalNmdPath"] === "string" ? data["finalNmdPath"] : null,
+    finalNmdBucket: typeof data["finalNmdBucket"] === "string" ? data["finalNmdBucket"] : null,
     moduleCount: readNumber(data["moduleCount"]),
     estimatedDurationSec: readNumber(data["estimatedDurationSec"] ?? data["estimatedDurationSeconds"])
   };

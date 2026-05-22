@@ -1,6 +1,8 @@
 import type { TtsRequest } from "@narrio/shared";
 import {
+  buildEstimatedSentenceTimings,
   estimateSpeechDurationSec,
+  measureAudioDurationSec,
   validateTtsRequest,
   type TtsClient,
   type TtsSynthesisResult
@@ -255,10 +257,15 @@ export class ElevenLabsTtsClient implements TtsClient {
     request: TtsRequest,
     audio: { audio: Buffer; contentType: string }
   ): TtsSynthesisResult {
+    const estimatedDuration = estimateSpeechDurationSec(request.ssml, request.voice.paceMultiplier);
+    const measuredDuration = measureAudioDurationSec(audio.audio, audio.contentType);
+    const durationSec = measuredDuration ?? estimatedDuration;
+    const sentenceTimings = buildEstimatedSentenceTimings(request.ssml, durationSec);
     return {
       audio: audio.audio,
-      durationSec: estimateSpeechDurationSec(request.ssml, request.voice.paceMultiplier),
-      contentType: audio.contentType
+      durationSec,
+      contentType: audio.contentType,
+      ...(sentenceTimings ? { sentenceTimings } : {})
     };
   }
 

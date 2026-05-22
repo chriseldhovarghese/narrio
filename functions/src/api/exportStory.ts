@@ -49,7 +49,7 @@ export const exportStory = onCall<ExportStoryRequest, Promise<ExportStoryRespons
       throw new HttpsError("permission-denied", "Not your job.");
     }
 
-    const nmd = pickFinalNmd(data);
+    const nmd = await pickFinalNmd(data);
     if (!nmd) {
       throw new HttpsError("failed-precondition", "Job does not have a finalized NMD yet.");
     }
@@ -99,10 +99,22 @@ export const exportStory = onCall<ExportStoryRequest, Promise<ExportStoryRespons
   }
 );
 
-function pickFinalNmd(data: Record<string, unknown>): string | null {
+async function pickFinalNmd(data: Record<string, unknown>): Promise<string | null> {
   const candidates = [data["enrichedNmd"], data["finalNmd"], data["structuredNmd"], data["nmd"]];
   for (const c of candidates) {
     if (typeof c === "string" && c.trim().length > 0) return c;
   }
+  const outputs = isRecord(data["outputs"]) ? data["outputs"] : {};
+  const nmdPath = typeof outputs["nmdPath"] === "string" ? outputs["nmdPath"].trim() : "";
+  if (nmdPath) {
+    const bucketName = typeof outputs["nmdBucket"] === "string" ? outputs["nmdBucket"].trim() : "";
+    const bucket = bucketName ? getStorage().bucket(bucketName) : getStorage().bucket();
+    const [buffer] = await bucket.file(nmdPath).download();
+    return buffer.toString("utf8");
+  }
   return null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

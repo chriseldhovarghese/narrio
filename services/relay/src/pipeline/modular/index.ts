@@ -1,4 +1,5 @@
 export {
+  MAX_LLM_MODULARIZER_NMD_CHARACTERS,
   MAX_MODULE_NMD_CHARACTERS,
   modularizeNmd,
   modularizer,

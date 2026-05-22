@@ -61,7 +61,7 @@ export async function sendChatTurn(input: SendChatTurnInput): Promise<SendChatTu
 }
 
 export interface FinalizeJobResult {
-  status: "DONE" | "NEEDS_REVIEW";
+  status: "PREVIEW_READY" | "NEEDS_REVIEW";
   nmd: string;
   ssml: string;
   rerunCount: number;
@@ -70,7 +70,29 @@ export interface FinalizeJobResult {
 export async function finalizeGenerationJob(jobId: string): Promise<FinalizeJobResult> {
   await ensureAnonymousUser();
   const { functions } = getFirebase();
-  const callable = httpsCallable<{ jobId: string }, FinalizeJobResult>(functions, "finalizeGenerationJob");
+  const callable = httpsCallable<{ jobId: string }, FinalizeJobResult>(functions, "prepareGenerationPreview");
+  const result = await callable({ jobId });
+  return result.data;
+}
+
+export async function updateGenerationPreview(input: {
+  jobId: string;
+  nmd: string;
+}): Promise<{ status: "PREVIEW_READY"; nmd: string; ssml: string }> {
+  await ensureAnonymousUser();
+  const { functions } = getFirebase();
+  const callable = httpsCallable<
+    { jobId: string; nmd: string },
+    { status: "PREVIEW_READY"; nmd: string; ssml: string }
+  >(functions, "updateGenerationPreview");
+  const result = await callable(input);
+  return result.data;
+}
+
+export async function publishGenerationJob(jobId: string): Promise<{ status: "DONE" }> {
+  await ensureAnonymousUser();
+  const { functions } = getFirebase();
+  const callable = httpsCallable<{ jobId: string }, { status: "DONE" }>(functions, "publishGenerationJob");
   const result = await callable({ jobId });
   return result.data;
 }
@@ -104,7 +126,9 @@ export function subscribeToJobMessages(
 
 export interface JobDocumentSnapshot {
   document: string;
+  previewSsml: string;
   status: string;
+  activity: string | null;
   storyId: string | null;
 }
 
@@ -119,11 +143,14 @@ export function subscribeToJobDocument(
     const document =
       String(data["enrichedNmd"] ?? "")
       || String(data["finalNmd"] ?? "")
+      || String(data["finalNmdPreview"] ?? "")
       || String(data["structuredNmd"] ?? "")
       || String(data["draftDocument"] ?? "");
     onUpdate({
       document,
+      previewSsml: String(data["previewSsml"] ?? data["ssml"] ?? ""),
       status: String(data["status"] ?? "PENDING"),
+      activity: typeof data["activity"] === "string" ? data["activity"] : null,
       storyId: typeof data["storyId"] === "string" ? data["storyId"] : null
     });
   });

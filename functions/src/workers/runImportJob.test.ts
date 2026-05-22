@@ -123,16 +123,36 @@ describe("runImportJob", () => {
     expect(outcome.ssmlPath).toBe("users/user-abc/generated/job-123.ssml");
     expect(uploads.map((u) => u.path)).toEqual([
       "users/user-abc/generated/job-123.nmd",
-      "users/user-abc/generated/job-123.ssml"
+      "users/user-abc/generated/job-123.ssml",
+      "users/user-abc/generated/job-123.manifest.json"
     ]);
     expect(uploads[0]?.body).toContain("title: The Curious Dragon");
     expect(uploads[1]?.body).toContain("<speak");
+    expect(JSON.parse(uploads[2]?.body ?? "{}")).toMatchObject({
+      version: 1,
+      jobId: "job-123",
+      uid: "user-abc",
+      nmd: {
+        path: "users/user-abc/generated/job-123.nmd"
+      },
+      ssml: {
+        path: "users/user-abc/generated/job-123.ssml"
+      }
+    });
 
     const statuses = updates.map((u) => u.status);
     expect(statuses).toEqual(["EXTRACTING", "ENRICHING", "COMPILING", "DONE"]);
     expect(updates.at(-1)?.previousStatus).toBe("COMPILING");
-    expect(updates.at(-1)?.finalNmd).toContain("title: The Curious Dragon");
-    expect(updates.at(-1)?.ssml).toContain("<speak");
+    expect(updates.at(-1)?.outputs).toMatchObject({
+      nmdPath: "users/user-abc/generated/job-123.nmd",
+      ssmlPath: "users/user-abc/generated/job-123.ssml",
+      manifestPath: "users/user-abc/generated/job-123.manifest.json"
+    });
+    expect(updates.at(-1)?.finalNmd).toBeUndefined();
+    expect(updates.at(-1)?.ssml).toBeUndefined();
+    expect(updates.at(-1)?.finalNmdPreview).toContain("title: The Curious Dragon");
+    expect(updates.at(-1)?.contentHash).toMatch(/^[a-f0-9]{64}$/u);
+    expect(updates.at(-1)?.chunkCount).toBeGreaterThan(0);
 
     const eventStatuses = events.map((e) => e.status);
     expect(eventStatuses).toContain("EXTRACTING");
