@@ -82,6 +82,12 @@ for (const envFileName of [".env", ".env.local"]) {
   }
 }
 
+const coverSkillSource = resolve(__dirname, "../services/relay/src/pipeline/cover/pixel-svg-animation.skill.md");
+if (!existsSync(coverSkillSource)) {
+  throw new Error(`Missing required cover art skill file: ${coverSkillSource}`);
+}
+copyFileSync(coverSkillSource, resolve(distDir, "pixel-svg-animation.skill.md"));
+
 console.log("→ installing runtime dependencies in dist/...");
 execSync("npm install --omit=dev --no-audit --no-fund --loglevel=error", {
   cwd: distDir,

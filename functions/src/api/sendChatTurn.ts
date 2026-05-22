@@ -72,10 +72,11 @@ export const sendChatTurn = onCall<SendChatTurnRequest>(
       tokens: result.tokens ?? null
     });
 
+    const titlePatch = sessionTitlePatch(job, request.data.message);
     await jobRef.set(
       {
         draftDocument: result.updatedDocument,
-        ...sessionTitlePatch(job, request.data.message),
+        ...titlePatch,
         updatedAt: FieldValue.serverTimestamp()
       },
       { merge: true }
@@ -86,6 +87,7 @@ export const sendChatTurn = onCall<SendChatTurnRequest>(
       await firestore.collection("sessions").doc(sessionId).set(
         {
           status: "ACTIVE",
+          ...titlePatch,
           updatedAt: FieldValue.serverTimestamp(),
           lastMessageAt: FieldValue.serverTimestamp()
         },

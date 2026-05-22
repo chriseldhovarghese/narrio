@@ -4,7 +4,7 @@ import { errorEvent } from "@narrio/shared";
 import { createVertexGeminiClient, type PipelineLlmClient } from "../llm/vertex.js";
 import { retryWithBackoff } from "../retry.js";
 import type { BudgetGuard } from "../budget.js";
-import { buildCoverPrompt, defaultPixelSvgAnimationSkillPrompt } from "./prompts.js";
+import { buildCoverPrompt } from "./prompts.js";
 import { sanitizeCoverSvg, SvgSanitizeError } from "./svgSanitize.js";
 
 export interface CoverArtAgentInput {
@@ -106,7 +106,8 @@ export async function generateAnimatedCoverSvg(
 export async function loadPixelSvgAnimationSkillPrompt(): Promise<string> {
   try {
     return await readFile(new URL("./pixel-svg-animation.skill.md", import.meta.url), "utf8");
-  } catch {
-    return defaultPixelSvgAnimationSkillPrompt;
+  } catch (caught) {
+    const detail = caught instanceof Error ? caught.message : String(caught);
+    throw new Error(`Cover art skill file pixel-svg-animation.skill.md is required: ${detail}`);
   }
 }

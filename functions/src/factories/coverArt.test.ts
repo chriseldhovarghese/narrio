@@ -79,7 +79,7 @@ describe("createStoryCoverArt", () => {
       },
       {
         animatedGenerator: async () => ({
-          svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1800"><circle cx="600" cy="900" r="120"><animate attributeName="opacity" values="0.4;1;0.4" dur="18s" repeatCount="indefinite"/></circle></svg>',
+          svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><circle cx="800" cy="450" r="120"><animate attributeName="opacity" values="0.4;1;0.4" dur="18s" repeatCount="indefinite"/></circle></svg>',
           bytes: 211,
           droppedPatterns: []
         }),

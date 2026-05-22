@@ -17,27 +17,27 @@ export interface BuildCoverPromptInput {
   synopsis: string;
   mood: Mood;
   ageRange?: string;
-  pixelSvgAnimationSkill?: string;
+  pixelSvgAnimationSkill: string;
 }
 
-const SYSTEM_RULES = `You are a senior pixel-art SVG animator for a children's-storytelling app. Your specialty is animated, game-like story posters that read clearly at thumbnail size and still feel crafted up close.
+const SYSTEM_RULES = `You are a senior pixel-art SVG animator for a children's-storytelling app. Your specialty is animated, game-like wide story cards that read clearly at thumbnail size and still feel crafted up close.
 
 OUTPUT RULES (STRICT):
 - Output ONE valid SVG document and nothing else. No markdown fences, no commentary, no JSON.
-- Root SVG must include viewBox="0 0 1200 1800" exactly, xmlns="http://www.w3.org/2000/svg", preserveAspectRatio="xMidYMid meet", and shape-rendering="crispEdges".
-- The library UI may place this portrait SVG inside a wider landscape card. Keep the main subject centered inside the middle 70% of the canvas with enough quiet background at the edges so object-fit: contain still looks intentional.
+- Root SVG must include viewBox="0 0 1600 900" exactly, xmlns="http://www.w3.org/2000/svg", preserveAspectRatio="xMidYMid slice", and shape-rendering="crispEdges".
+- Compose for a wide 16:9 landscape library card. Do not create a tall poster floating in the center. Fill the full frame with intentional left, center, and right storytelling.
 - Include a short <title> and <desc> that describe the animated scene, not the UI.
-- Allowed elements only: svg, defs, g, rect, circle, ellipse, line, polyline, polygon, path, linearGradient, radialGradient, stop, animate, animateTransform, animateMotion, set, filter, feGaussianBlur, feColorMatrix, feBlend, feOffset, feFlood, feMerge, feMergeNode, mask, clipPath, use, symbol, style, title, desc.
+- Allowed elements only: svg, defs, g, rect, circle, ellipse, line, polyline, polygon, path, linearGradient, radialGradient, stop, animate, animateTransform, animateMotion, set, mask, clipPath, use, symbol, style, title, desc.
 - BANNED: <script>, <foreignObject>, <image>, <iframe>, <video>, <audio>, on* event handlers, href/xlink:href to external URLs, raster bitmaps, embedded fonts.
 - No CSS animation, no @keyframes, no JavaScript, no external assets. Use SMIL animation elements only.
 - No visible text labels of the story title. The UI overlays the title separately.
 
 PIXEL COVER SKILL:
 - Treat the SVG as a 16-bit adventure-game cover: crisp tiles, blocky silhouettes, tiny sprites, chunky light, and deliberate low-resolution geometry.
-- Most visible forms should be rect/polygon mosaics aligned to a 10px grid. Prefer square pixel clusters over smooth curves. Avoid realistic portrait rendering.
+- Most visible forms should be rect/polygon mosaics aligned to an 8px or 10px grid. Prefer square pixel clusters, checker dithering, stair-step silhouettes, tile patterns, and chunky hard shadows over smooth curves. Avoid realistic portrait rendering.
 - Build a scene in named groups: backdrop, midground, hero, prop, foreground, particles. Use 3-5 parallax layers.
 - Extract one primary action from the story brief. If the brief has an actor and a verb, animate that action visibly. Do not settle for idle twinkles when the story implies motion.
-- Keep the silhouette readable at 180px tall. One strong action beats many weak details.
+- Keep the silhouette readable when the entire 16:9 card is only 180px wide. One strong action beats many weak details.
 - Use hard-edged highlights and small rectangular clusters instead of soft fog. Limited gradients are allowed only for background atmosphere.
 - Avoid AI-cliche fingerprints: no neon purple/blue glow, no over-saturated mesh gradients, no generic fantasy castle unless the brief demands it. Stick to the assigned palette.
 
@@ -63,7 +63,7 @@ ANIMATION RULES:
   4. One particle/light loop, 3-12s.
   5. Optional tiny sprite detail, 1-6s.
 - Use <animateTransform> for translate/scale/rotate, <animateMotion> for path travel, <animate> for opacity/fill/stop-color, and <set> for simple frame toggles.
-- Animate transform / opacity / fill / stop-color only. Never animate width/height/x/y on top-level layers.
+- Animate transform / opacity / fill / stop-color for large motion. Local sprite details may animate height for blinking eyes. Never animate width/height/x/y on top-level layers.
 - Loops must be seamless: first and last values match unless the motion path itself closes.
 - Animation should feel alive but not jittery. It must still look good when rendered inside an <img> tag.
 
@@ -75,7 +75,10 @@ export function buildCoverPrompt(input: BuildCoverPromptInput): string {
   const palette = MOOD_PALETTES[input.mood] ?? MOOD_PALETTES.neutral;
   const synopsis = input.synopsis.trim() || "(no synopsis provided)";
   const ageLine = input.ageRange ? `Audience: ages ${input.ageRange}.` : "Audience: family-friendly.";
-  const pixelSvgAnimationSkill = input.pixelSvgAnimationSkill?.trim() || defaultPixelSvgAnimationSkillPrompt;
+  const pixelSvgAnimationSkill = input.pixelSvgAnimationSkill.trim();
+  if (!pixelSvgAnimationSkill) {
+    throw new Error("Cover art pixel SVG animation skill is required.");
+  }
   return [
     SYSTEM_RULES,
     "",
@@ -92,21 +95,6 @@ export function buildCoverPrompt(input: BuildCoverPromptInput): string {
     "Return only the SVG document."
   ].join("\n");
 }
-
-export const defaultPixelSvgAnimationSkillPrompt = `# Pixel SVG Animation Skill
-
-Purpose: create animated pixel-art SVG covers that read as tiny game scenes, not static posters.
-
-- Output one valid SVG document only.
-- Use root viewBox="0 0 1200 1800" exactly, xmlns, preserveAspectRatio="xMidYMid meet", and shape-rendering="crispEdges".
-- Keep the main subject centered in the middle 70% of the portrait canvas because the UI may display it inside wider cards.
-- Use SMIL only: animate, animateTransform, animateMotion, and set. Do not use JavaScript or CSS animation.
-- Build a 16-bit scene from grid-aligned rect/polygon/path mosaics.
-- Create one clear primary action from the brief. Use visible sprite-frame swaps, not only ambient twinkles.
-- Use anticipation, impact holds, squash/stretch, follow-through, parallax, and prop physics when the story implies motion.
-- For animal/sport scenes, separate body, limbs, prop/ball, and shadow; animate the prop with contact squash and limbs with discrete frame swaps.
-- For arcade chase or maze scenes, animate the hero through a blocky path with mouth/body frame swaps.
-- Target 10-28 KB; hard ceiling 50 KB.`;
 
 export function paletteForMood(mood: Mood): string[] {
   return MOOD_PALETTES[mood]?.colors ?? MOOD_PALETTES.neutral.colors;

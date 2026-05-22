@@ -1,18 +1,22 @@
 import { useEffect, useState } from "react";
 import {
   collection,
+  doc,
+  getDoc,
   limit,
   onSnapshot,
-  orderBy,
   query,
   where,
   type QueryDocumentSnapshot,
+  type Firestore,
   type Unsubscribe
 } from "firebase/firestore";
 import { ensureAnonymousUser, getFirebase, isFirebaseConfigured } from "../services/firebase.js";
 
 export interface GenerationSessionSummary {
   id: string;
+  sessionDocId: string;
+  jobId: string | null;
   title: string;
   status: string;
   storyId: string | null;
@@ -29,8 +33,8 @@ interface UseSessionsResult {
 const SESSION_LIMIT = 30;
 
 /**
- * Lists recent generation jobs as chat sessions for the sidebar. A finalized
- * session still opens the create thread, not the library journey.
+ * Lists recent chat sessions for the sidebar. The route token is the linked
+ * generation job id because /create resumes chats by job id.
  */
 export function useSessions(): UseSessionsResult {
   const [sessions, setSessions] = useState<GenerationSessionSummary[]>([]);
@@ -53,17 +57,21 @@ export function useSessions(): UseSessionsResult {
         if (cancelled) return;
         const { firestore } = getFirebase();
         const q = query(
-          collection(firestore, "generationJobs"),
+          collection(firestore, "sessions"),
           where("uid", "==", user.uid),
-          where("track", "==", "generate"),
-          orderBy("createdAt", "desc"),
           limit(SESSION_LIMIT)
         );
         unsubscribe = onSnapshot(
           q,
           (snapshot) => {
-            setSessions(snapshot.docs.map(summarizeSession));
+            const baseSessions = snapshot.docs
+              .map(summarizeSession)
+              .sort(sortSessionsByActivity);
+            setSessions(baseSessions);
             setLoading(false);
+            void hydrateMissingSessionTitles(firestore, baseSessions, (nextSessions) => {
+              if (!cancelled) setSessions(nextSessions.sort(sortSessionsByActivity));
+            });
           },
           (caught) => {
             setErrorMessage(caught instanceof Error ? caught.message : String(caught));
@@ -88,16 +96,22 @@ export function useSessions(): UseSessionsResult {
 
 function summarizeSession(snap: QueryDocumentSnapshot): GenerationSessionSummary {
   const data = snap.data() as Record<string, unknown>;
+  const jobId = stringValue(data["token"]) ?? stringValue(data["jobId"]);
   return {
-    id: snap.id,
+    id: jobId ?? snap.id,
+    sessionDocId: snap.id,
+    jobId: stringValue(data["jobId"]) ?? jobId ?? null,
     title: deriveTitle(data),
-    status: String(data["status"] ?? "PENDING"),
+    status: String(data["status"] ?? "ACTIVE"),
     storyId: typeof data["storyId"] === "string" ? data["storyId"] : null,
-    createdAtMs: timestampMs(data["createdAt"]),
+    createdAtMs:
+      timestampMs(data["createdAt"]) ??
+      timestampMs(data["startedAt"]),
     lastActivityMs:
-      timestampMs(data["completedAt"]) ??
+      timestampMs(data["lastMessageAt"]) ??
       timestampMs(data["updatedAt"]) ??
-      timestampMs(data["createdAt"])
+      timestampMs(data["createdAt"]) ??
+      timestampMs(data["startedAt"])
   };
 }
 
@@ -118,6 +132,38 @@ function deriveTitle(data: Record<string, unknown>): string {
   const fileName = data["fileName"];
   if (typeof fileName === "string" && fileName.trim().length > 0) return fileName;
   return "New story";
+}
+
+async function hydrateMissingSessionTitles(
+  firestore: Firestore,
+  sessions: GenerationSessionSummary[],
+  onHydrated: (sessions: GenerationSessionSummary[]) => void
+): Promise<void> {
+  const missing = sessions.filter((session) => session.title === "New story" && session.jobId);
+  if (missing.length === 0) return;
+
+  const hydrated = await Promise.all(
+    sessions.map(async (session) => {
+      if (session.title !== "New story" || !session.jobId) return session;
+      try {
+        const snap = await getDoc(doc(firestore, "generationJobs", session.jobId));
+        if (!snap.exists()) return session;
+        const title = deriveTitle(snap.data() as Record<string, unknown>);
+        return { ...session, title };
+      } catch {
+        return session;
+      }
+    })
+  );
+  onHydrated(hydrated);
+}
+
+function stringValue(value: unknown): string | null {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+}
+
+function sortSessionsByActivity(left: GenerationSessionSummary, right: GenerationSessionSummary): number {
+  return (right.lastActivityMs ?? right.createdAtMs ?? 0) - (left.lastActivityMs ?? left.createdAtMs ?? 0);
 }
 
 function timestampMs(value: unknown): number | null {

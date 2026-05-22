@@ -99,7 +99,10 @@ export function Sidebar({ expanded, onToggle }: SidebarProps) {
                 <SessionItem
                   key={session.id}
                   session={session}
-                  active={location.pathname === `/sessions/${session.id}` || location.pathname === `/create` && location.search.includes(session.id)}
+                  active={
+                    location.pathname === "/create" &&
+                    new URLSearchParams(location.search).get("session") === session.id
+                  }
                 />
               ))}
             </ul>

@@ -65,7 +65,7 @@ describe("library components", () => {
 
     expect(rowHtml).toContain("Ready now");
     expect(rowHtml).toContain(story.title);
-    expect(emptyHtml).toContain("No cards available");
+    expect(emptyHtml).toContain("No titles yet");
     expect(emptyHtml).toContain("/create");
   });
 

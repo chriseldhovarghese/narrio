@@ -20,6 +20,8 @@ const COMMENT = /<!--[\s\S]*?-->/g;
 const FORBIDDEN_TAGS = [
   "audio",
   "embed",
+  "filter",
+  "feGaussianBlur",
   "iframe",
   "image",
   "object",
@@ -115,7 +117,7 @@ export function sanitizeCoverSvg(raw: string, options: SanitizeOptions = {}): Sa
   current = current.slice(svgOpen, svgClose + "</svg>".length);
 
   if (!current.includes("xmlns")) {
-    current = current.replace(/<svg\b/, '<svg xmlns="http://www.w3.org/2000/svg"');
+    current = current.replace(/<svg\b/u, '<svg xmlns="http://www.w3.org/2000/svg"');
   }
 
   current = enforceRootSvgContract(current);
@@ -136,13 +138,13 @@ function enforceRootSvgContract(input: string): string {
 
   const viewBox = root.match(/\sviewBox\s*=\s*("([^"]*)"|'([^']*)')/u);
   const viewBoxValue = (viewBox?.[2] ?? viewBox?.[3] ?? "").trim().replace(/\s+/gu, " ");
-  if (viewBoxValue !== "0 0 1200 1800") {
-    throw new SvgSanitizeError(`SVG root viewBox must be exactly "0 0 1200 1800"; got "${viewBoxValue || "missing"}".`);
+  if (viewBoxValue !== "0 0 1600 900") {
+    throw new SvgSanitizeError(`SVG root viewBox must be exactly "0 0 1600 900"; got "${viewBoxValue || "missing"}".`);
   }
 
   let next = input;
   if (!/\spreserveAspectRatio\s*=/iu.test(root)) {
-    next = next.replace(/<svg\b/u, '<svg preserveAspectRatio="xMidYMid meet"');
+    next = next.replace(/<svg\b/u, '<svg preserveAspectRatio="xMidYMid slice"');
   }
   if (!/\sshape-rendering\s*=/iu.test(root)) {
     next = next.replace(/<svg\b/u, '<svg shape-rendering="crispEdges"');

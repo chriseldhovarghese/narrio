@@ -16,30 +16,34 @@ function StoryCardImpl({ story, highlightNew = false, deleting = false, onDelete
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const showBuilding = story.status === "MODULARIZING" || story.status === "DRAFT";
   const needsAttention = story.status === "FAILED";
+  const statusClass = `library-card library-card--${story.status.toLowerCase()}`;
 
   return (
     <motion.article
-      className="library-card"
-      whileHover={{ y: -3 }}
+      className={statusClass}
+      whileHover={{ y: -4 }}
       transition={{ type: "spring", stiffness: 220, damping: 22 }}
     >
       <Link className="library-card__link" to={`/stories/${story.id}`} aria-label={`Open ${story.title}`}>
         {highlightNew && <NewCardGlow />}
         <div className="library-card__cover">
           {story.coverImageUrl ? (
-            <>
-              <img className="library-card__cover-bg" src={story.coverImageUrl} alt="" loading="lazy" aria-hidden="true" />
-              <img className="library-card__cover-art" src={story.coverImageUrl} alt="" loading="lazy" />
-            </>
+            <img className="library-card__image" src={story.coverImageUrl} alt="" loading="lazy" />
           ) : (
             <div className="library-card__fallback" aria-hidden="true">
               {initialFor(story.title)}
             </div>
           )}
 
-          <div className="library-card__overlay" aria-hidden="true">
+          <div className="library-card__shade" aria-hidden="true" />
+          <div className="library-card__topline" aria-hidden="true">
+            <span>{statusLabel(story)}</span>
+            <span>{formatDuration(story.estimatedDurationSec)}</span>
+          </div>
+
+          <div className="library-card__overlay">
             {story.status === "READY" && (
-              <span className="library-card__play">
+              <span className="library-card__play" aria-hidden="true">
                 <Play size={14} fill="currentColor" strokeWidth={0} aria-hidden="true" />
               </span>
             )}
@@ -117,12 +121,19 @@ export function formatDuration(durationSec: number): string {
 }
 
 function subForStory(story: LibraryStory): string {
-  if (story.status === "MODULARIZING") return "Building…";
+  if (story.status === "MODULARIZING") return "Building...";
   if (story.status === "DRAFT") return "Draft";
   if (story.status === "FAILED") return "Needs attention";
   if (story.status === "ARCHIVED") return "Archived";
   if (story.estimatedDurationSec > 0) return formatDuration(story.estimatedDurationSec);
   return "Ready";
+}
+
+function statusLabel(story: LibraryStory): string {
+  if (story.status === "MODULARIZING" || story.status === "DRAFT") return "Building";
+  if (story.status === "FAILED") return "Failed";
+  if (story.status === "ARCHIVED") return "Archived";
+  return story.source === "import" ? "Imported" : "Ready";
 }
 
 function initialFor(title: string): string {

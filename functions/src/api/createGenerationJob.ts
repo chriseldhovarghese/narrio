@@ -54,6 +54,10 @@ export const createGenerationJob = onCall<CreateGenerationJobRequest>(async (req
   if (data.source) baseJob["source"] = data.source;
   if (data.track === "generate") {
     baseJob["draftDocument"] = "";
+    if (data.initialMessage?.trim()) {
+      baseJob["firstUserMessage"] = data.initialMessage.trim();
+      baseJob["title"] = data.initialMessage.trim().replace(/\s+/gu, " ").slice(0, 72);
+    }
     if (sessionRef) {
       baseJob["sessionId"] = sessionRef.id;
       baseJob["sessionToken"] = docRef.id;
@@ -68,6 +72,12 @@ export const createGenerationJob = onCall<CreateGenerationJobRequest>(async (req
       jobId: docRef.id,
       token: docRef.id,
       status: "ACTIVE",
+      ...(data.initialMessage?.trim()
+        ? {
+            firstUserMessage: data.initialMessage.trim(),
+            title: data.initialMessage.trim().replace(/\s+/gu, " ").slice(0, 72)
+          }
+        : {}),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
       lastMessageAt: FieldValue.serverTimestamp()

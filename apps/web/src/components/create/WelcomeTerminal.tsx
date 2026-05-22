@@ -61,11 +61,6 @@ export function WelcomeTerminal({ onSend, disabled = false, errorMessage }: Welc
             Start with a character, a mood, a bedtime scene, or a manuscript. Narrio turns it into a structured listening journey.
           </p>
         </div>
-
-        <div className="welcome__signal" aria-hidden="true">
-          <span className="welcome__signal-dot" />
-          <span>generation channel armed</span>
-        </div>
       </div>
 
       <form
@@ -78,13 +73,6 @@ export function WelcomeTerminal({ onSend, disabled = false, errorMessage }: Welc
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
       >
-        <div className="welcome__terminal-top" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-          <strong>create://story-seed</strong>
-        </div>
-
         <input
           ref={fileInputRef}
           type="file"

@@ -132,7 +132,7 @@ describe("createStoryFromJob", () => {
       storage: storage as unknown as Storage,
       jobId: "job-1",
       coverGenerator: async () => ({
-        svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1800"><circle cx="600" cy="900" r="120"><animate attributeName="opacity" values="0.5;1;0.5" dur="20s" repeatCount="indefinite"/></circle></svg>',
+        svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><circle cx="800" cy="450" r="120"><animate attributeName="opacity" values="0.5;1;0.5" dur="20s" repeatCount="indefinite"/></circle></svg>',
         bytes: 209,
         droppedPatterns: []
       })

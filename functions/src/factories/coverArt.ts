@@ -70,18 +70,26 @@ export function renderDefaultCoverArt(request: CoverArtRequest): RenderedDefault
   const storagePath = `covers/${request.uid}/${request.storyId}.svg`;
 
   const svg = [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1800" role="img" aria-label="${title} cover">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" shape-rendering="crispEdges" role="img" aria-label="${title} cover">`,
+    `  <title>${title}</title>`,
+    `  <desc>Wide pixel-art fallback cover for ${title}</desc>`,
     "  <defs>",
     `    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">`,
     `      <stop offset="0%" stop-color="${palette.background}"/>`,
     `      <stop offset="100%" stop-color="${palette.accent}"/>`,
     "    </linearGradient>",
+    "    <pattern id=\"tiles\" width=\"80\" height=\"80\" patternUnits=\"userSpaceOnUse\">",
+    `      <rect width="40" height="40" fill="${palette.text}" opacity="0.025"/>`,
+    `      <rect x="40" y="40" width="40" height="40" fill="${palette.text}" opacity="0.03"/>`,
+    "    </pattern>",
     "  </defs>",
-    `  <rect width="1200" height="1800" fill="url(#bg)"/>`,
-    `  <circle cx="960" cy="330" r="260" fill="${palette.text}" opacity="0.12"/>`,
-    `  <circle cx="245" cy="1430" r="310" fill="${palette.text}" opacity="0.10"/>`,
-    `  <text x="600" y="760" text-anchor="middle" font-family="Georgia, serif" font-size="420" font-weight="700" fill="${palette.text}">${escapeXml(initial)}</text>`,
-    `  <text x="600" y="1320" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="82" font-weight="700" fill="${palette.text}">${title}</text>`,
+    `  <rect width="1600" height="900" fill="url(#bg)"/>`,
+    `  <rect width="1600" height="900" fill="url(#tiles)"/>`,
+    `  <rect x="1040" y="120" width="280" height="280" fill="${palette.text}" opacity="0.10"/>`,
+    `  <rect x="1110" y="190" width="140" height="140" fill="${palette.text}" opacity="0.12"/>`,
+    `  <rect x="180" y="660" width="340" height="90" fill="${palette.text}" opacity="0.09"/>`,
+    `  <rect x="260" y="590" width="180" height="70" fill="${palette.text}" opacity="0.10"/>`,
+    `  <text x="800" y="575" text-anchor="middle" font-family="Georgia, serif" font-size="390" font-weight="700" fill="${palette.text}">${escapeXml(initial)}</text>`,
     "</svg>"
   ].join("\n");
 

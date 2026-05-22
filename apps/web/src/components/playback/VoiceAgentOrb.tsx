@@ -11,6 +11,9 @@ interface VoiceAgentOrbProps {
   voiceId?: string | null | undefined;
 }
 
+const SPECTRUM_BARS = Array.from({ length: 28 }, (_, index) => index);
+const RIPPLE_RINGS = [0, 1, 2];
+
 export function VoiceAgentOrb(props: VoiceAgentOrbProps) {
   return (
     <ConversationProvider>
@@ -98,9 +101,22 @@ function VoiceAgentOrbInner({ session, sessionLoading, moduleContext, voiceId }:
 
   const onClick = connected ? stopVoice : startVoice;
   const normalizedLevel = Math.max(0.08, Math.min(1, level || (connected ? 0.18 : 0.08)));
+  const voiceActive = connected && normalizedLevel > 0.24;
+  const orbStyle = {
+    "--voice-liquid-height": `${42 + normalizedLevel * 28}px`,
+    "--voice-liquid-width": `${52 + normalizedLevel * 24}px`,
+    "--voice-spectrum-height": `${9 + normalizedLevel * 27}px`,
+    "--voice-caustic-opacity": String(0.18 + normalizedLevel * 0.38),
+    "--voice-ripple-opacity": String(0.16 + normalizedLevel * 0.34),
+    "--voice-ripple-scale": String(0.88 + normalizedLevel * 0.32),
+    "--voice-water-shift": `${normalizedLevel * 14}px`,
+    "--voice-water-scale": String(0.84 + normalizedLevel * 0.28),
+    "--voice-bar-scale": String(0.75 + normalizedLevel)
+  } as CSSProperties;
   const buttonClassName = [
     "voice-agent-orb",
     connected ? "voice-agent-orb--connected" : "",
+    voiceActive ? "voice-agent-orb--active" : "",
     conversation.isSpeaking ? "voice-agent-orb--speaking" : "",
     connecting ? "voice-agent-orb--loading" : "",
     localError ? "voice-agent-orb--error" : ""
@@ -115,18 +131,30 @@ function VoiceAgentOrbInner({ session, sessionLoading, moduleContext, voiceId }:
         disabled={!connected && !canStart}
         aria-label={label}
         title={label}
-        style={{
-          "--voice-liquid-height": `${42 + normalizedLevel * 22}px`,
-          "--voice-liquid-width": `${48 + normalizedLevel * 18}px`,
-          "--voice-bar-height": `${10 + normalizedLevel * 34}px`,
-          "--voice-bar-scale": String(0.75 + normalizedLevel)
-        } as CSSProperties}
+        style={orbStyle}
       >
+        <span className="voice-agent-orb__halo" aria-hidden="true" />
         <span className="voice-agent-orb__glass" aria-hidden="true" />
-        <span className="voice-agent-orb__liquid" aria-hidden="true" />
-        <span className="voice-agent-orb__bars" aria-hidden="true">
-          {Array.from({ length: 9 }).map((_, index) => (
-            <span key={index} style={{ animationDelay: `${index * -72}ms` }} />
+        <span className="voice-agent-orb__water" aria-hidden="true">
+          <span className="voice-agent-orb__water-core" />
+          <span className="voice-agent-orb__wave voice-agent-orb__wave--front" />
+          <span className="voice-agent-orb__wave voice-agent-orb__wave--back" />
+        </span>
+        <span className="voice-agent-orb__caustics" aria-hidden="true" />
+        <span className="voice-agent-orb__ripples" aria-hidden="true">
+          {RIPPLE_RINGS.map((index) => (
+            <span key={index} style={{ animationDelay: `${index * -680}ms` }} />
+          ))}
+        </span>
+        <span className="voice-agent-orb__spectrum" aria-hidden="true">
+          {SPECTRUM_BARS.map((index) => (
+            <span
+              key={index}
+              style={{
+                "--angle": `${index * (360 / SPECTRUM_BARS.length)}deg`,
+                animationDelay: `${index * -58}ms`
+              } as CSSProperties}
+            />
           ))}
         </span>
         <span className="voice-agent-orb__icon" aria-hidden="true">

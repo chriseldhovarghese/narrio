@@ -24,7 +24,7 @@ export function StoryRow({
     <section className="library-row" aria-labelledby={`${id}-title`}>
       <header className="library-row__header">
         <h2 id={`${id}-title`}>{title}</h2>
-        <span>{stories.length}</span>
+        <span>{stories.length} {stories.length === 1 ? "title" : "titles"}</span>
       </header>
       <div className="library-row__scroller" role="list">
         {stories.map((story) => (
