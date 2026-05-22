@@ -5,6 +5,7 @@ import type { JourneyModule, JourneyStory } from "../../services/storyApi.js";
 import { ModuleCard } from "./ModuleCard.js";
 import { StoryHeader } from "./StoryHeader.js";
 import { Timeline } from "./Timeline.js";
+import { coerceBrowserPlayableAudio } from "../playback/ModuleAudioPlayer.js";
 
 describe("journey components", () => {
   it("renders a story header with a playable module CTA", () => {
@@ -51,6 +52,16 @@ describe("journey components", () => {
     expect(html).not.toContain("href=");
     expect(html).toContain("Retry needed");
     expect(html).toContain("TTS quota exceeded.");
+  });
+
+  it("wraps headerless PCM audio for browser playback", async () => {
+    const pcm = new Uint8Array([0, 0, 1, 0, 2, 0, 3, 0]);
+    const blob = coerceBrowserPlayableAudio(pcm.buffer, "audio/L16;codec=pcm;rate=24000");
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+
+    expect(blob.type).toBe("audio/wav");
+    expect(String.fromCharCode(...bytes.subarray(0, 4))).toBe("RIFF");
+    expect(String.fromCharCode(...bytes.subarray(8, 12))).toBe("WAVE");
   });
 });
 

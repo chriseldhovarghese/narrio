@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TtsRequest } from "@narrio/shared";
-import { buildGeminiTtsPrompt, createGeminiTtsClient, type GeminiGenerateContentRequest } from "./geminiTts.js";
+import {
+  buildGeminiTtsPrompt,
+  createGeminiTtsClient,
+  normalizeGeminiAudio,
+  parseAudioMimeType,
+  type GeminiGenerateContentRequest
+} from "./geminiTts.js";
 
 const request: TtsRequest = {
   ssml: "<speak><p>Hello <break time=\"500ms\"/> moon.</p></speak>",
@@ -65,6 +71,35 @@ describe("GeminiTtsClient", () => {
     });
 
     await expect(client.synthesize(request)).rejects.toThrow(/no inline audio/u);
+  });
+});
+
+describe("normalizeGeminiAudio", () => {
+  it("wraps raw Gemini PCM in a browser-playable WAV container", () => {
+    const pcm = Buffer.from([0, 0, 1, 0, 2, 0, 3, 0]);
+    const result = normalizeGeminiAudio(pcm, "audio/L16;codec=pcm;rate=24000");
+
+    expect(result.contentType).toBe("audio/wav");
+    expect(result.audio.subarray(0, 4).toString("ascii")).toBe("RIFF");
+    expect(result.audio.subarray(8, 12).toString("ascii")).toBe("WAVE");
+    expect(result.audio.readUInt32LE(24)).toBe(24_000);
+    expect(result.audio.subarray(44)).toEqual(pcm);
+  });
+
+  it("leaves MP3 bytes unchanged", () => {
+    const mp3 = Buffer.from("mp3-bytes");
+    const result = normalizeGeminiAudio(mp3, "audio/mpeg");
+
+    expect(result.contentType).toBe("audio/mpeg");
+    expect(result.audio).toBe(mp3);
+  });
+
+  it("parses PCM mime parameters", () => {
+    expect(parseAudioMimeType("audio/L16; rate=24000; channels=1")).toEqual({
+      sampleRate: 24_000,
+      channels: 1,
+      bitsPerSample: 16
+    });
   });
 });
 

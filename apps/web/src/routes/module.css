@@ -63,14 +63,47 @@
   max-width: 72ch;
 }
 
+.module-player-wrap {
+  display: grid;
+  gap: 10px;
+  margin-top: 28px;
+}
+
 .module-player {
   background: rgba(8, 10, 9, 0.72);
   border: 1px solid var(--glass-border);
   border-radius: 8px;
-  margin-top: 28px;
   min-height: 56px;
   padding: 10px;
   width: 100%;
+}
+
+.module-player-status {
+  align-items: center;
+  background: var(--accent-cool-soft);
+  border: 1px solid rgba(140, 196, 180, 0.3);
+  border-radius: 8px;
+  color: var(--accent-cool);
+  display: flex;
+  font-size: 13px;
+  gap: 8px;
+  line-height: 1.45;
+  margin: 0;
+  padding: 10px;
+}
+
+.module-player-status svg {
+  animation: module-spin 900ms linear infinite;
+}
+
+.module-player-status--error {
+  background: var(--danger-soft);
+  border-color: rgba(239, 154, 140, 0.34);
+  color: var(--danger);
+}
+
+.module-player-status--error svg {
+  animation: none;
 }
 
 .module-audio-missing {

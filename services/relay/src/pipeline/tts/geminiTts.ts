@@ -45,6 +45,9 @@ export interface GeminiGenerateContentRequest {
 
 const DEFAULT_GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts";
 const DEFAULT_GEMINI_VOICE = "Kore";
+const DEFAULT_PCM_SAMPLE_RATE = 24_000;
+const DEFAULT_PCM_CHANNELS = 1;
+const DEFAULT_PCM_BITS_PER_SAMPLE = 16;
 
 export function createGeminiTtsClient(options: GeminiTtsClientOptions = {}): GeminiTtsClient {
   return new GeminiTtsClient(options);
@@ -94,12 +97,17 @@ export class GeminiTtsClient implements TtsClient {
     const wordTimings = findWordTimings(result);
     const sentenceTimings = findSentenceTimings(result);
 
+    const normalizedAudio = normalizeGeminiAudio(
+      Buffer.from(inlineAudio.data, "base64"),
+      inlineAudio.mimeType
+    );
+
     return {
-      audio: Buffer.from(inlineAudio.data, "base64"),
+      audio: normalizedAudio.audio,
       durationSec: estimateSpeechDurationSec(request.ssml, request.voice.paceMultiplier),
       ...(wordTimings ? { wordTimings } : {}),
       ...(sentenceTimings ? { sentenceTimings } : {}),
-      ...(inlineAudio.mimeType ? { contentType: inlineAudio.mimeType } : {})
+      contentType: normalizedAudio.contentType
     };
   }
 
@@ -121,6 +129,88 @@ export function buildGeminiTtsPrompt(ssml: string, voice: VoiceParams): string {
     "",
     text
   ].join("\n");
+}
+
+export function normalizeGeminiAudio(
+  audio: Buffer,
+  mimeType = "audio/L16;codec=pcm;rate=24000"
+): { audio: Buffer; contentType: string } {
+  if (!isRawPcmMimeType(mimeType) || hasKnownContainerHeader(audio)) {
+    return {
+      audio,
+      contentType: mimeType
+    };
+  }
+
+  const format = parseAudioMimeType(mimeType);
+  return {
+    audio: wrapPcm16ToWav(audio, format),
+    contentType: "audio/wav"
+  };
+}
+
+export function parseAudioMimeType(mimeType: string): {
+  sampleRate: number;
+  channels: number;
+  bitsPerSample: number;
+} {
+  const rate = readMimeNumber(mimeType, "rate") ?? readMimeNumber(mimeType, "sample-rate");
+  const channels = readMimeNumber(mimeType, "channels");
+  return {
+    sampleRate: rate ?? DEFAULT_PCM_SAMPLE_RATE,
+    channels: channels ?? DEFAULT_PCM_CHANNELS,
+    bitsPerSample: mimeType.toLowerCase().includes("l8") ? 8 : DEFAULT_PCM_BITS_PER_SAMPLE
+  };
+}
+
+export function wrapPcm16ToWav(
+  pcm: Buffer,
+  format: { sampleRate: number; channels: number; bitsPerSample: number }
+): Buffer {
+  const header = Buffer.alloc(44);
+  const byteRate = format.sampleRate * format.channels * (format.bitsPerSample / 8);
+  const blockAlign = format.channels * (format.bitsPerSample / 8);
+
+  header.write("RIFF", 0, "ascii");
+  header.writeUInt32LE(36 + pcm.byteLength, 4);
+  header.write("WAVE", 8, "ascii");
+  header.write("fmt ", 12, "ascii");
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(format.channels, 22);
+  header.writeUInt32LE(format.sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(format.bitsPerSample, 34);
+  header.write("data", 36, "ascii");
+  header.writeUInt32LE(pcm.byteLength, 40);
+
+  return Buffer.concat([header, pcm]);
+}
+
+function isRawPcmMimeType(mimeType: string): boolean {
+  const normalized = mimeType.toLowerCase();
+  return (
+    normalized.includes("audio/l16")
+    || normalized.includes("audio/pcm")
+    || normalized.includes("linear16")
+  );
+}
+
+function hasKnownContainerHeader(audio: Buffer): boolean {
+  if (audio.length < 4) return false;
+  const first4 = audio.subarray(0, 4).toString("ascii");
+  if (first4 === "RIFF" || first4 === "OggS" || first4 === "fLaC") return true;
+  if (audio.subarray(0, 3).toString("ascii") === "ID3") return true;
+  return audio[0] === 0xff && audio.length > 1 && ((audio[1] ?? 0) & 0xe0) === 0xe0;
+}
+
+function readMimeNumber(mimeType: string, key: string): number | undefined {
+  const pattern = new RegExp(`${key}\\s*=\\s*([0-9]+)`, "iu");
+  const match = mimeType.match(pattern);
+  if (!match?.[1]) return undefined;
+  const parsed = Number(match[1]);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 function createDefaultGeminiClient(options: GeminiTtsClientOptions): GeminiContentClient {

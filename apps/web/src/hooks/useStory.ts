@@ -49,11 +49,12 @@ export function useStory(storyId: string | undefined): UseStoryResult {
       onStory(nextStory) {
         if (!active) return;
         setStory(nextStory);
-        setLoading(false);
+        if (!nextStory) setLoading(false);
       },
       onModules(nextModules) {
         if (!active) return;
         setModules(nextModules);
+        setLoading(false);
       },
       onError(error) {
         if (!active) return;

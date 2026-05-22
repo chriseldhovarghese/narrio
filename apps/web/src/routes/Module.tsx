@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowLeft, Clock3, LoaderCircle } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { formatDuration } from "../components/library/StoryCard.js";
+import { ModuleAudioPlayer } from "../components/playback/ModuleAudioPlayer.js";
 import { useStory } from "../hooks/useStory.js";
 import "./module.css";
 
@@ -63,9 +64,7 @@ export function Module() {
           <p>{module.summary || "No summary has been written for this module."}</p>
 
           {module.audio ? (
-            <audio className="module-player" controls src={module.audio.url}>
-              <a href={module.audio.url}>Open audio</a>
-            </audio>
+            <ModuleAudioPlayer audio={module.audio} />
           ) : (
             <div className="module-audio-missing" role="status">
               <AlertTriangle size={18} aria-hidden="true" />
