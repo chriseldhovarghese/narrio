@@ -1,12 +1,14 @@
 import { ConversationProvider, useConversation } from "@elevenlabs/react";
 import { LoaderCircle, Mic2, MicOff, PhoneOff } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { RealtimePlaybackSession } from "../../services/realtimePlayback.js";
 
 interface VoiceAgentOrbProps {
   session: RealtimePlaybackSession | null;
   sessionLoading: boolean;
+  moduleContext: string;
+  voiceId?: string | null | undefined;
 }
 
 export function VoiceAgentOrb(props: VoiceAgentOrbProps) {
@@ -17,9 +19,10 @@ export function VoiceAgentOrb(props: VoiceAgentOrbProps) {
   );
 }
 
-function VoiceAgentOrbInner({ session, sessionLoading }: VoiceAgentOrbProps) {
+function VoiceAgentOrbInner({ session, sessionLoading, moduleContext, voiceId }: VoiceAgentOrbProps) {
   const [level, setLevel] = useState(0);
   const [localError, setLocalError] = useState<string | null>(null);
+  const lastContextKeyRef = useRef<string>("");
   const signedUrl = session?.provider === "elevenlabs" ? session.signedUrl : undefined;
   const conversation = useConversation({
     onConnect: () => setLocalError(null),
@@ -54,20 +57,40 @@ function VoiceAgentOrbInner({ session, sessionLoading }: VoiceAgentOrbProps) {
     if (connected) return conversation.isSpeaking ? "Agent speaking" : "Agent listening";
     if (conversation.status === "connecting") return "Connecting voice";
     if (localError) return "Voice failed";
+    if (session?.provider === "openai") return "OpenAI realtime pending";
     if (!signedUrl) return "Voice unavailable";
     return "Start voice";
-  }, [connected, conversation.isSpeaking, conversation.status, localError, sessionLoading, signedUrl]);
+  }, [connected, conversation.isSpeaking, conversation.status, localError, session?.provider, sessionLoading, signedUrl]);
+
+  useEffect(() => {
+    if (!connected || !moduleContext.trim()) return;
+    const contextKey = `${session?.sessionId ?? "session"}:${moduleContext}`;
+    if (lastContextKeyRef.current === contextKey) return;
+    lastContextKeyRef.current = contextKey;
+    conversation.sendContextualUpdate(`Active Narrio module context:\n${moduleContext}`);
+  }, [connected, conversation, moduleContext, session?.sessionId]);
 
   const startVoice = useCallback(async () => {
     if (!signedUrl || !canStart) return;
     setLocalError(null);
     try {
-      await navigator.mediaDevices.getUserMedia({ audio: true });
-      conversation.startSession({ signedUrl });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+      const startOptions = {
+        signedUrl,
+        ...(session ? { userId: `${session.storyId}:${session.moduleId}` } : {}),
+        dynamicVariables: {
+          story_id: session?.storyId ?? "",
+          module_id: session?.moduleId ?? "",
+          module_context: moduleContext,
+          voice_id: voiceId?.trim() ?? ""
+        }
+      };
+      await Promise.resolve(conversation.startSession(startOptions));
     } catch (caught) {
       setLocalError(caught instanceof Error ? caught.message : String(caught));
     }
-  }, [canStart, conversation, signedUrl]);
+  }, [canStart, conversation, moduleContext, session, signedUrl, voiceId]);
 
   const stopVoice = useCallback(() => {
     conversation.endSession();

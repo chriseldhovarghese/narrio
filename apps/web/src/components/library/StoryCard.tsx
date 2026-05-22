@@ -27,7 +27,10 @@ function StoryCardImpl({ story, highlightNew = false, deleting = false, onDelete
         {highlightNew && <NewCardGlow />}
         <div className="library-card__cover">
           {story.coverImageUrl ? (
-            <img src={story.coverImageUrl} alt="" loading="lazy" />
+            <>
+              <img className="library-card__cover-bg" src={story.coverImageUrl} alt="" loading="lazy" aria-hidden="true" />
+              <img className="library-card__cover-art" src={story.coverImageUrl} alt="" loading="lazy" />
+            </>
           ) : (
             <div className="library-card__fallback" aria-hidden="true">
               {initialFor(story.title)}

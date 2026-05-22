@@ -29,9 +29,8 @@ interface UseSessionsResult {
 const SESSION_LIMIT = 30;
 
 /**
- * Lists recent generation jobs (Track A) for the signed-in user, mapped to a
- * compact "session" shape used by the sidebar. Each session is just a chat
- * thread; once a story is finalized the session links to the story page.
+ * Lists recent generation jobs as chat sessions for the sidebar. A finalized
+ * session still opens the create thread, not the library journey.
  */
 export function useSessions(): UseSessionsResult {
   const [sessions, setSessions] = useState<GenerationSessionSummary[]>([]);
@@ -103,6 +102,14 @@ function summarizeSession(snap: QueryDocumentSnapshot): GenerationSessionSummary
 }
 
 function deriveTitle(data: Record<string, unknown>): string {
+  const title = data["title"];
+  if (typeof title === "string" && title.trim().length > 0) return title;
+
+  const firstUserMessage = data["firstUserMessage"];
+  if (typeof firstUserMessage === "string" && firstUserMessage.trim().length > 0) {
+    return firstUserMessage.trim().slice(0, 72);
+  }
+
   const preferences = data["preferences"];
   if (preferences && typeof preferences === "object") {
     const fromPrefs = (preferences as Record<string, unknown>)["title"];

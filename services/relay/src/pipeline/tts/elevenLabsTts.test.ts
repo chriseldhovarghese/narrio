@@ -51,7 +51,7 @@ describe("ElevenLabsTtsClient", () => {
     expect(calls[0]?.body["model_id"]).toBe("eleven_v3");
     expect(calls[0]?.body["inputs"]).toEqual([
       {
-        text: "[whispers] Hello moon. ...",
+        text: "[whispers] Hello moon. [pause]",
         voice_id: "voice-narrator-123456"
       },
       {
@@ -81,7 +81,7 @@ describe("ElevenLabsTtsClient", () => {
 
     expect(calls[0]?.url).toContain("/v1/text-to-speech/voice-default-123456");
     expect(calls[0]?.body["text"]).toBe(
-      "[whispers] Hello moon. ... [excited] We found it!"
+      "[whispers] Hello moon. [pause] [excited] We found it!"
     );
     expect(calls[0]?.body["voice_settings"]).toMatchObject({
       stability: 0.45,
@@ -150,7 +150,7 @@ describe("parseElevenLabsSsmlSegments", () => {
     expect(parseElevenLabsSsmlSegments(request.ssml, "default")).toEqual([
       {
         voiceName: "narrator",
-        text: "[whispers] Hello moon. ..."
+        text: "[whispers] Hello moon. [pause]"
       },
       {
         voiceName: "ember",

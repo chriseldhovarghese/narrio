@@ -1,4 +1,4 @@
-import { ArrowUp, Paperclip } from "lucide-react";
+import { ArrowUp, BookOpen, FileText, Paperclip, Sparkles } from "lucide-react";
 import { useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 
 interface WelcomeTerminalProps {
@@ -47,12 +47,25 @@ export function WelcomeTerminal({ onSend, disabled = false, errorMessage }: Welc
 
   return (
     <section className="welcome" aria-labelledby="welcome-title">
-      <div className="welcome__hero">
-        <p className="welcome__eyebrow">Narrio</p>
-        <h1 id="welcome-title">What story shall we tell?</h1>
-        <p className="welcome__lead">
-          Describe a scene, a feeling, a hero. Attach a draft or a PDF to start from something you already have.
-        </p>
+      <div className="welcome__ambient" aria-hidden="true">
+        <span className="welcome__orb welcome__orb--gold" />
+        <span className="welcome__orb welcome__orb--mint" />
+        <span className="welcome__orb welcome__orb--rose" />
+      </div>
+
+      <div className="welcome__hero-wrap">
+        <div className="welcome__hero">
+          <p className="welcome__eyebrow">Narrio Studio</p>
+          <h1 id="welcome-title">Build a story that can be heard, shaped, and replayed.</h1>
+          <p className="welcome__lead">
+            Start with a character, a mood, a bedtime scene, or a manuscript. Narrio turns it into a structured listening journey.
+          </p>
+        </div>
+
+        <div className="welcome__signal" aria-hidden="true">
+          <span className="welcome__signal-dot" />
+          <span>generation channel armed</span>
+        </div>
       </div>
 
       <form
@@ -65,6 +78,13 @@ export function WelcomeTerminal({ onSend, disabled = false, errorMessage }: Welc
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
       >
+        <div className="welcome__terminal-top" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+          <strong>create://story-seed</strong>
+        </div>
+
         <input
           ref={fileInputRef}
           type="file"
@@ -78,7 +98,7 @@ export function WelcomeTerminal({ onSend, disabled = false, errorMessage }: Welc
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Tell Narrio about your story..."
+          placeholder="A quiet lighthouse, a nervous apprentice, and a storm that speaks..."
           disabled={disabled}
           autoFocus
         />
@@ -106,6 +126,21 @@ export function WelcomeTerminal({ onSend, disabled = false, errorMessage }: Welc
           </button>
         </div>
       </form>
+
+      <div className="welcome__prompts" aria-label="Story prompt examples">
+        <button type="button" onClick={() => setText("A cozy mystery about a child who finds a hidden map inside an old library book.")}>
+          <BookOpen size={14} strokeWidth={1.7} aria-hidden="true" />
+          Cozy mystery
+        </button>
+        <button type="button" onClick={() => setText("A gentle bedtime adventure about two friends crossing a moonlit garden.")}>
+          <Sparkles size={14} strokeWidth={1.7} aria-hidden="true" />
+          Bedtime quest
+        </button>
+        <button type="button" onClick={() => fileInputRef.current?.click()}>
+          <FileText size={14} strokeWidth={1.7} aria-hidden="true" />
+          Import draft
+        </button>
+      </div>
 
       {errorMessage && (
         <p className="welcome__error" role="alert">

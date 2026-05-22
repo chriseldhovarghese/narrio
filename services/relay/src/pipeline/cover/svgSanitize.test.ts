@@ -12,6 +12,8 @@ describe("sanitizeCoverSvg", () => {
     `);
 
     expect(result.svg).toContain('xmlns="http://www.w3.org/2000/svg"');
+    expect(result.svg).toContain('preserveAspectRatio="xMidYMid meet"');
+    expect(result.svg).toContain('shape-rendering="crispEdges"');
     expect(result.svg).toContain("<animate");
     expect(result.dropped).toEqual([]);
   });
@@ -38,5 +40,23 @@ describe("sanitizeCoverSvg", () => {
 
   it("rejects output without an SVG document", () => {
     expect(() => sanitizeCoverSvg("not svg")).toThrow(SvgSanitizeError);
+  });
+
+  it("rejects the wrong cover aspect contract", () => {
+    expect(() =>
+      sanitizeCoverSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><rect width="1600" height="900"/></svg>')
+    ).toThrow(/viewBox must be exactly/u);
+  });
+
+  it("strips CSS animation so covers stay SMIL-only", () => {
+    const result = sanitizeCoverSvg(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1800">
+        <style>@keyframes bob { to { opacity: .4; } } .hero { animation: bob 1s infinite; }</style>
+        <rect class="hero" width="1200" height="1800"/>
+      </svg>
+    `);
+
+    expect(result.svg).not.toContain("@keyframes");
+    expect(result.dropped).toContain("css-animation-style");
   });
 });

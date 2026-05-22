@@ -35,19 +35,34 @@ export function Sidebar({ expanded, onToggle }: SidebarProps) {
       aria-label="Primary navigation"
     >
       <div className="side-rail__brand">
-        <Link to="/library" className="brand-mark" aria-label="Narrio home">
-          <span className="brand-mark__glyph" aria-hidden="true" />
-          <span className="brand-mark__name">Narrio</span>
-        </Link>
-        <button
-          type="button"
-          className="side-rail__toggle"
-          onClick={onToggle}
-          aria-label={expanded ? "Collapse sidebar" : "Expand sidebar"}
-          aria-pressed={expanded}
-        >
-          {expanded ? <PanelLeftClose size={16} strokeWidth={1.7} /> : <PanelLeftOpen size={16} strokeWidth={1.7} />}
-        </button>
+        {expanded ? (
+          <>
+            <Link to="/library" className="brand-mark" aria-label="Narrio home">
+              <span className="brand-mark__glyph" aria-hidden="true" />
+              <span className="brand-mark__name">Narrio</span>
+            </Link>
+            <button
+              type="button"
+              className="side-rail__toggle"
+              onClick={onToggle}
+              aria-label="Collapse sidebar"
+              aria-pressed={expanded}
+            >
+              <PanelLeftClose size={16} strokeWidth={1.7} aria-hidden="true" />
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="brand-mark brand-mark--button"
+            onClick={onToggle}
+            aria-label="Expand sidebar"
+            aria-pressed={expanded}
+            title="Expand sidebar"
+          >
+            <span className="brand-mark__glyph" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       <Link to="/create" className="side-rail__new" aria-label="Start a new story">
@@ -115,7 +130,7 @@ function SideLink({ to, icon, label }: { to: string; icon: React.ReactNode; labe
 }
 
 function SessionItem({ session, active }: { session: GenerationSessionSummary; active: boolean }) {
-  const href = session.storyId ? `/stories/${session.storyId}` : `/create?session=${session.id}`;
+  const href = `/create?session=${encodeURIComponent(session.id)}`;
   return (
     <li>
       <Link

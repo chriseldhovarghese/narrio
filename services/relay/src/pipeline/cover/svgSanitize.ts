@@ -11,6 +11,8 @@
 const SCRIPT_BLOCK = /<script\b[^>]*>[\s\S]*?<\/script>/gi;
 const FOREIGN_OBJECT_BLOCK = /<foreignObject\b[^>]*>[\s\S]*?<\/foreignObject>/gi;
 const STYLE_URL = /url\s*\(\s*(["']?)\s*(?:javascript|data):[^)]*\1\s*\)/gi;
+const CSS_ANIMATION_STYLE_BLOCK = /<style\b[^>]*>[\s\S]*?(?:@keyframes|@import|\banimation(?:-name|-duration|-timing-function|-iteration-count|-direction|-delay|-fill-mode|-play-state)?\s*:)[\s\S]*?<\/style>/gi;
+const CSS_ANIMATION_STYLE_ATTR = /\sstyle\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi;
 const EVENT_HANDLER_ATTR = /\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi;
 const EXTERNAL_REF_ATTR = /\s(?:href|xlink:href)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi;
 const CDATA = /<!\[CDATA\[[\s\S]*?\]\]>/g;
@@ -68,6 +70,17 @@ export function sanitizeCoverSvg(raw: string, options: SanitizeOptions = {}): Sa
     dropped.push("style-url");
     return "url(#none)";
   });
+  current = current.replace(CSS_ANIMATION_STYLE_BLOCK, () => {
+    dropped.push("css-animation-style");
+    return "";
+  });
+  current = current.replace(CSS_ANIMATION_STYLE_ATTR, (match) => {
+    if (!/\banimation(?:-name|-duration|-timing-function|-iteration-count|-direction|-delay|-fill-mode|-play-state)?\s*:/iu.test(match)) {
+      return match;
+    }
+    dropped.push("css-animation-attr");
+    return "";
+  });
   current = current.replace(EVENT_HANDLER_ATTR, () => {
     dropped.push("event-handler");
     return "";
@@ -105,12 +118,36 @@ export function sanitizeCoverSvg(raw: string, options: SanitizeOptions = {}): Sa
     current = current.replace(/<svg\b/, '<svg xmlns="http://www.w3.org/2000/svg"');
   }
 
+  current = enforceRootSvgContract(current);
+
   const bytes = Buffer.byteLength(current, "utf8");
   if (bytes > maxBytes) {
     throw new SvgSanitizeError(`SVG too large: ${bytes} > ${maxBytes} bytes.`);
   }
 
   return { svg: current, bytes, dropped };
+}
+
+function enforceRootSvgContract(input: string): string {
+  const root = input.match(/<svg\b[^>]*>/iu)?.[0];
+  if (!root) {
+    throw new SvgSanitizeError("Output is missing a top-level <svg> element.");
+  }
+
+  const viewBox = root.match(/\sviewBox\s*=\s*("([^"]*)"|'([^']*)')/u);
+  const viewBoxValue = (viewBox?.[2] ?? viewBox?.[3] ?? "").trim().replace(/\s+/gu, " ");
+  if (viewBoxValue !== "0 0 1200 1800") {
+    throw new SvgSanitizeError(`SVG root viewBox must be exactly "0 0 1200 1800"; got "${viewBoxValue || "missing"}".`);
+  }
+
+  let next = input;
+  if (!/\spreserveAspectRatio\s*=/iu.test(root)) {
+    next = next.replace(/<svg\b/u, '<svg preserveAspectRatio="xMidYMid meet"');
+  }
+  if (!/\sshape-rendering\s*=/iu.test(root)) {
+    next = next.replace(/<svg\b/u, '<svg shape-rendering="crispEdges"');
+  }
+  return next;
 }
 
 function stripFences(input: string): string {

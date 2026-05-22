@@ -1,9 +1,10 @@
+import { readFile } from "node:fs/promises";
 import type { AgentEvent, Mood } from "@narrio/shared";
 import { errorEvent } from "@narrio/shared";
 import { createVertexGeminiClient, type PipelineLlmClient } from "../llm/vertex.js";
 import { retryWithBackoff } from "../retry.js";
 import type { BudgetGuard } from "../budget.js";
-import { buildCoverPrompt } from "./prompts.js";
+import { buildCoverPrompt, defaultPixelSvgAnimationSkillPrompt } from "./prompts.js";
 import { sanitizeCoverSvg, SvgSanitizeError } from "./svgSanitize.js";
 
 export interface CoverArtAgentInput {
@@ -20,7 +21,9 @@ export interface CoverArtAgentOptions {
   onEvent?: (event: AgentEvent) => void;
   llmRetryAttempts?: number;
   maxAttempts?: number;
-  /** Tweak Gemini sampling. Defaults: temperature 0.85, maxTokens 8192. */
+  /** Override the runtime pixel SVG animation skill text. */
+  animationSkill?: string;
+  /** Tweak Gemini sampling. Defaults: temperature 0.92, maxTokens 12000. */
   temperature?: number;
   maxOutputTokens?: number;
 }
@@ -41,11 +44,13 @@ export async function generateAnimatedCoverSvg(
   const llm = options.llm ?? createVertexGeminiClient();
   const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
   const mood: Mood = (input.mood ?? "neutral") as Mood;
+  const animationSkill = options.animationSkill ?? await loadPixelSvgAnimationSkillPrompt();
   const promptInput = {
     title: input.title,
     synopsis: input.synopsis,
     mood,
-    ...(input.ageRange ? { ageRange: input.ageRange } : {})
+    ...(input.ageRange ? { ageRange: input.ageRange } : {}),
+    pixelSvgAnimationSkill: animationSkill
   };
   const prompt = buildCoverPrompt(promptInput);
 
@@ -56,8 +61,8 @@ export async function generateAnimatedCoverSvg(
         llm.generateText({
           model: "gemini-flash",
           prompt,
-          temperature: options.temperature ?? 0.85,
-          maxOutputTokens: options.maxOutputTokens ?? 8192
+          temperature: options.temperature ?? 0.92,
+          maxOutputTokens: options.maxOutputTokens ?? 12000
         }),
       {
         agentName: "coverArtAgent",
@@ -96,4 +101,12 @@ export async function generateAnimatedCoverSvg(
       lastError instanceof Error ? lastError.message : String(lastError)
     }`
   );
+}
+
+export async function loadPixelSvgAnimationSkillPrompt(): Promise<string> {
+  try {
+    return await readFile(new URL("./pixel-svg-animation.skill.md", import.meta.url), "utf8");
+  } catch {
+    return defaultPixelSvgAnimationSkillPrompt;
+  }
 }

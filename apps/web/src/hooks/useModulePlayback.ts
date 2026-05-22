@@ -70,7 +70,7 @@ export function useModulePlayback(input: UseModulePlaybackInput): UseModulePlayb
     });
   }, [module.audio, module.id, module.order, story.id]);
 
-  const transcript = useMemo(() => buildTranscript(module), [module]);
+  const transcript = useMemo(() => buildTranscript(module, duration), [duration, module]);
   const activeTranscriptId = useMemo(() => {
     const active = transcript.find((segment) => currentTime >= segment.startSec && currentTime < segment.endSec);
     return active?.id ?? transcript.at(-1)?.id ?? null;
@@ -155,14 +155,16 @@ export function useModulePlayback(input: UseModulePlaybackInput): UseModulePlayb
   };
 }
 
-function buildTranscript(module: JourneyModule): TranscriptSegment[] {
-  const duration = Math.max(1, module.audio?.durationSec ?? 180);
+function buildTranscript(module: JourneyModule, targetDurationSec: number): TranscriptSegment[] {
+  const duration = Math.max(1, targetDurationSec || module.audio?.durationSec || 180);
   if (module.audio?.sentenceTimings?.length) {
+    const maxEnd = Math.max(...module.audio.sentenceTimings.map((segment) => segment.endSec), module.audio.durationSec, 1);
+    const scale = Math.abs(maxEnd - duration) > 0.35 ? duration / maxEnd : 1;
     return module.audio.sentenceTimings.map((segment, index) => ({
       id: `sentence-${index + 1}`,
       text: segment.text,
-      startSec: segment.startSec,
-      endSec: segment.endSec
+      startSec: roundTime(segment.startSec * scale),
+      endSec: roundTime(Math.min(duration, segment.endSec * scale))
     }));
   }
 
@@ -175,6 +177,10 @@ function buildTranscript(module: JourneyModule): TranscriptSegment[] {
     startSec: index * secondsPerSentence,
     endSec: index === sentences.length - 1 ? duration : (index + 1) * secondsPerSentence
   }));
+}
+
+function roundTime(value: number): number {
+  return Math.max(0, Math.round(value * 1000) / 1000);
 }
 
 function readableModuleText(module: JourneyModule): string {

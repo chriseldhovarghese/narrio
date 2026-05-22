@@ -31,7 +31,7 @@ interface CompileParagraphResult {
 }
 
 const DIRECTIVE_TOKEN_PATTERN =
-  /\[[a-z][a-z0-9-]*(?:\s+[a-z0-9-]+)*(?::[^\]]+)?\]|<\/?(?:voice|pause|break|mood|prosody)\b[^>]*\/?>|\u23b5/giu;
+  /\[[a-z][a-z0-9-]*(?:\s+[a-z0-9-]+)*(?::[^\]]+)?\]|<\/?(?:voice|pause|break|mood|prosody|character|charector)\b[^>]*\/?>|\u23b5/giu;
 
 export function formatTtsSsml(input: FormatTtsSsmlInput): string {
   const initialState = createInitialState(input.defaultVoice);

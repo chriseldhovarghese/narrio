@@ -101,6 +101,10 @@ function ModuleRuntime({
   const previousModule = modules.find((item) => item.order === module.order - 1);
   const moduleDuration = playback.duration || module.audio?.durationSec || 0;
   const percent = moduleDuration ? Math.min(100, Math.round((playback.currentTime / moduleDuration) * 100)) : 0;
+  const moduleContext = useMemo(
+    () => buildModuleRealtimeContext({ story, module, modules }),
+    [module, modules, story]
+  );
 
   const statusCopy = useMemo(() => {
     if (!module.audio) return `Audio is ${module.status.toLowerCase()}.`;
@@ -117,6 +121,15 @@ function ModuleRuntime({
 
       <div className="playback-grid">
         <main className="playback-main">
+          <div className="playback-main__voice-agent" aria-label="Realtime voice guide">
+            <VoiceAgentOrb
+              session={session}
+              sessionLoading={sessionLoading}
+              moduleContext={moduleContext}
+              voiceId={module.voiceParams?.voiceId}
+            />
+          </div>
+
           <div className="playback-main__header">
             <div>
               <p className="eyebrow">Module {module.order}</p>
@@ -125,7 +138,6 @@ function ModuleRuntime({
             </div>
 
             <div className="playback-main__right">
-              <VoiceAgentOrb session={session} sessionLoading={sessionLoading} />
               <div className="playback-main__status" aria-label="Playback status">
                 <span>{percent}%</span>
                 <p>{statusCopy}</p>
@@ -192,4 +204,39 @@ function ModuleRuntime({
       </div>
     </section>
   );
+}
+
+function buildModuleRealtimeContext({
+  story,
+  module,
+  modules
+}: {
+  story: NonNullable<ReturnType<typeof useStory>["story"]>;
+  module: NonNullable<ReturnType<typeof useStory>["modules"][number]>;
+  modules: ReturnType<typeof useStory>["modules"];
+}): string {
+  const previousModule = modules.find((item) => item.order === module.order - 1);
+  const nextModule = modules.find((item) => item.order === module.order + 1);
+  const lines = [
+    `Story title: ${story.title}`,
+    `Story synopsis: ${story.synopsis || "No synopsis available."}`,
+    `Active module: ${module.name}`,
+    `Module order: ${module.order} of ${modules.length}`,
+    `Module summary: ${module.summary || "No summary available."}`,
+    `Mood: ${module.mood}`,
+    `Characters: ${module.characters.length ? module.characters.join(", ") : "No named characters listed."}`,
+    previousModule ? `Previous module: ${previousModule.name} - ${previousModule.summary}` : "Previous module: none",
+    nextModule ? `Next module: ${nextModule.name} - ${nextModule.summary}` : "Next module: none",
+    module.bridges?.intro ? `Intro bridge: ${module.bridges.intro}` : "",
+    module.bridges?.outro ? `Outro bridge: ${module.bridges.outro}` : "",
+    "",
+    "Active module text:",
+    module.bodyNmd || module.ssmlScript || "No module body is available."
+  ].filter(Boolean);
+  return clampContext(lines.join("\n"), 14000);
+}
+
+function clampContext(value: string, maxLength: number): string {
+  if (value.length <= maxLength) return value;
+  return `${value.slice(0, Math.max(0, maxLength - 96))}\n[Context clipped for realtime voice session.]`;
 }

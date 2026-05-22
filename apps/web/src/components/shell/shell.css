@@ -73,7 +73,10 @@
 
 .brand-mark {
   align-items: center;
+  background: transparent;
+  border: 0;
   color: var(--text-primary);
+  cursor: pointer;
   display: inline-flex;
   font-family: var(--font-display);
   font-size: 16px;
@@ -82,6 +85,25 @@
   letter-spacing: -0.01em;
   line-height: 1;
   text-decoration: none;
+}
+
+.brand-mark--button {
+  border-radius: 10px;
+  height: 38px;
+  justify-content: center;
+  padding: 0;
+  transition:
+    background var(--duration-quick) var(--ease-soft),
+    transform var(--duration-quick) var(--ease-soft);
+  width: 38px;
+}
+
+.brand-mark--button:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.brand-mark--button:active {
+  transform: translateY(1px) scale(0.98);
 }
 
 .brand-mark__glyph {
@@ -106,10 +128,6 @@
   padding-inline: 0;
 }
 
-.side-rail:not(.side-rail--expanded) .brand-mark {
-  display: none;
-}
-
 .side-rail__toggle {
   align-items: center;
   background: transparent;
@@ -128,13 +146,6 @@
 .side-rail__toggle:hover {
   background: rgba(255, 255, 255, 0.06);
   color: var(--text-secondary);
-}
-
-.side-rail:not(.side-rail--expanded) .side-rail__toggle {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.08);
-  display: inline-flex;
-  margin-left: auto;
 }
 
 .side-rail__new {

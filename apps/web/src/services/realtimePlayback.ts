@@ -13,6 +13,7 @@ export interface RealtimePlaybackSession {
   storyId: string;
   moduleId: string;
   expiresAt: string;
+  agentId?: string;
   signedUrl?: string;
   conversationId?: string;
   clientSecret?: string;

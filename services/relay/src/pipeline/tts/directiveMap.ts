@@ -73,7 +73,8 @@ export function applyBracketDirective(
     case "pause":
       return { state, ssml: renderBreak(value ?? "medium") };
     case "voice":
-    case "character": {
+    case "character":
+    case "charector": {
       const voice = sanitizeVoiceName(value);
       return { state: { ...state, ...(voice ? { voice } : {}) } };
     }
@@ -174,7 +175,7 @@ export function applyBracketDirective(
     case "gentle footsteps":
       return { state, ssml: renderAudioTag(directive.name.replaceAll("-", " ")) };
     case "soundscape":
-      return { state };
+      return value ? { state, ssml: renderAudioTag(sanitizeAudioTag(value)) } : { state };
     default:
       if (AUDIO_EVENT_TAGS.has(directive.name)) {
         return { state, ssml: renderAudioTag(directive.name) };
@@ -204,6 +205,14 @@ export function renderBreak(value: string): string {
 
 function renderAudioTag(value: string): string {
   return `${escapeSsmlText(`[${value}]`)} `;
+}
+
+function sanitizeAudioTag(value: string): string {
+  return value
+    .trim()
+    .replace(/[^\p{L}\p{N}\s,'-]/gu, "")
+    .replace(/\s+/gu, " ")
+    .slice(0, 80) || "soft ambience";
 }
 
 export function renderTextWithState(value: string, state: FormatterState): string {

@@ -13,12 +13,23 @@ export interface ChatTurnRequest {
   history: ChatMessage[];
   userMessage: string;
   draftDocument: string;
+  webContext?: WebSearchContext;
   preferences?: {
     ageRange?: string;
     targetWordCount?: number;
     title?: string;
     mood?: string;
   };
+}
+
+export interface WebSearchContext {
+  query: string;
+  answer?: string;
+  results: Array<{
+    title: string;
+    url: string;
+    content: string;
+  }>;
 }
 
 export interface ChatTurnResult {
@@ -45,6 +56,7 @@ Rules:
 - Maintain an updated full story draft in plain prose, separate from your reply.
 - The story is for a child audience; keep tone warm, vocabulary age-appropriate, no violence beyond mild storybook conflict.
 - NEVER include Narrio Markdown directives (e.g. [emotion: ...], {mood: ...}). The Enricher will add those later.
+- If web search context is provided, use it only as factual reference material. Do not invent sources or claims beyond that context.
 
 Output format (strict JSON, no prose around it):
 {
@@ -108,6 +120,9 @@ function buildPrompt(request: ChatTurnRequest, systemPrompt: string): string {
     request.draftDocument.trim() || "(no draft yet)",
     "```",
     "",
+    "Web search context:",
+    renderWebContext(request.webContext),
+    "",
     "Conversation so far:",
     historyText || "(no prior turns)",
     "",
@@ -115,6 +130,19 @@ function buildPrompt(request: ChatTurnRequest, systemPrompt: string): string {
     "",
     "Respond with strict JSON in the format described above."
   ].join("\n");
+}
+
+function renderWebContext(context: WebSearchContext | undefined): string {
+  if (!context || context.results.length === 0) return "(none)";
+  return [
+    `Query: ${context.query}`,
+    context.answer ? `Answer summary: ${context.answer}` : undefined,
+    ...context.results.map((result, index) => [
+      `[${index + 1}] ${result.title}`,
+      result.url,
+      result.content
+    ].join("\n"))
+  ].filter(Boolean).join("\n\n");
 }
 
 export function parseChatResponse(raw: string): { reply: string; document: string } {

@@ -456,7 +456,9 @@ function prosodyCue(prosody: ParseState["prosody"]): string | undefined {
 
 function pauseTextForBreak(duration: string | undefined): string {
   const milliseconds = durationToMilliseconds(duration);
-  return milliseconds >= 600 ? "..." : ",";
+  if (milliseconds >= 1200) return "[long pause]";
+  if (milliseconds >= 600) return "[pause]";
+  return "[short pause]";
 }
 
 function durationToMilliseconds(value: string | undefined): number {
