@@ -2,10 +2,6 @@ import { FieldValue, getFirestore, type DocumentReference } from "firebase-admin
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { compileNmd } from "@narrio/shared";
 import { createVertexGeminiClient, runChatTurn, type ChatMessage } from "@narrio/relay/pipeline";
-import {
-  prepareGenerationPreviewForUser,
-  publishGenerationJobForUser
-} from "./generationPreview.js";
 
 export interface SendChatTurnRequest {
   jobId: string;
@@ -54,92 +50,6 @@ export const sendChatTurn = onCall<SendChatTurnRequest>(
       content: request.data.message,
       createdAt: FieldValue.serverTimestamp()
     });
-
-    if (isPreparePreviewRequest(request.data.message)) {
-      const pendingAction = String(job["pendingAction"] ?? "");
-      if (pendingAction !== "prepare_preview") {
-        const reply = "I can prepare the final preview now. I will show you the Narrio script and the ElevenLabs SSML before it goes to the library. Reply yes when you want me to prepare it.";
-        await jobRef.collection("messages").add({
-          role: "assistant",
-          content: reply,
-          createdAt: FieldValue.serverTimestamp()
-        });
-        await jobRef.set(
-          {
-            pendingAction: "prepare_preview",
-            activity: FieldValue.delete(),
-            updatedAt: FieldValue.serverTimestamp()
-          },
-          { merge: true }
-        );
-        return {
-          reply,
-          document: String(job["enrichedNmd"] ?? job["draftDocument"] ?? "")
-        };
-      }
-    }
-
-    if (String(job["pendingAction"] ?? "") === "prepare_preview" && isConfirmation(request.data.message)) {
-      await jobRef.set(
-        {
-          activity: "PREVIEWING",
-          pendingAction: FieldValue.delete(),
-          updatedAt: FieldValue.serverTimestamp()
-        },
-        { merge: true }
-      );
-      try {
-        const preview = await prepareGenerationPreviewForUser({
-          firestore,
-          jobId: request.data.jobId,
-          uid: request.auth.uid
-        });
-        const reply = preview.status === "PREVIEW_READY"
-          ? "The final preview is ready. Review the Narrio script and ElevenLabs SSML on the right. You can ask me for changes, edit the script directly, or tell me to send it to the library."
-          : "I prepared a preview, but it needs review before it can be sent to the library.";
-        await jobRef.collection("messages").add({
-          role: "assistant",
-          content: reply,
-          createdAt: FieldValue.serverTimestamp()
-        });
-        await clearJobActivity(jobRef);
-        return {
-          reply,
-          document: preview.nmd
-        };
-      } catch (caught) {
-        await clearJobActivity(jobRef);
-        throw caught;
-      }
-    }
-
-    if (isPublishRequest(request.data.message)) {
-      await jobRef.set(
-        { activity: "PUBLISHING", updatedAt: FieldValue.serverTimestamp() },
-        { merge: true }
-      );
-      try {
-        await publishGenerationJobForUser({
-          firestore,
-          jobId: request.data.jobId,
-          uid: request.auth.uid
-        });
-        const reply = "Sent to the library. I will keep the session here, and the finished journey will appear as soon as the library pipeline links it.";
-        await jobRef.collection("messages").add({
-          role: "assistant",
-          content: reply,
-          createdAt: FieldValue.serverTimestamp()
-        });
-        await clearJobActivity(jobRef);
-        return {
-          reply,
-          document: String(job["enrichedNmd"] ?? job["draftDocument"] ?? "")
-        };
-      } catch (caught) {
-        await clearJobActivity(jobRef);
-        throw caught;
-      }
-    }
 
     const llm = createVertexGeminiClient();
     const preferences = (job["preferences"] ?? undefined) as Parameters<typeof runChatTurn>[0]["preferences"];
@@ -231,6 +141,7 @@ Rules:
 - Preserve valid Narrio Markdown and all useful ElevenLabs-style bracket cues unless the creator asks to change them.
 - Make only the requested revision.
 - Keep the full updated final script in the document field.
+- You cannot send the story to the library, finalize it, or run any pipeline step. The creator does that by clicking the Send to library button. Do not claim to have sent, published, finalized, or moved the story.
 
 Output format (strict JSON, no prose around it):
 {
@@ -323,18 +234,6 @@ function shouldSearchWeb(message: string): boolean {
 
 function looksNewsy(message: string): boolean {
   return /\b(latest|current|today|news|recent|this week|this month|2026)\b/iu.test(message);
-}
-
-function isPreparePreviewRequest(message: string): boolean {
-  return /\b(finalize|finalise|prepare final|final preview|show final|finish this|done with draft|ready to finish|we'?re done|we are done|i'?m done|i am done)\b/iu.test(message);
-}
-
-function isPublishRequest(message: string): boolean {
-  return /\b(send|publish|move|add)\b.{0,40}\b(library|journey)\b|\b(library|journey)\b.{0,40}\b(send|publish|move|add)\b/iu.test(message);
-}
-
-function isConfirmation(message: string): boolean {
-  return /^(yes|yep|yeah|ok|okay|sure|do it|go ahead|prepare it|finalize it|finalise it)\.?$/iu.test(message.trim());
 }
 
 async function safeReadText(response: Response): Promise<string> {

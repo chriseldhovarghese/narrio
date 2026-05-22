@@ -96,7 +96,11 @@ export function Create() {
                   previewSsml={chat.previewSsml}
                   jobStatus={chat.jobStatus}
                   saving={chat.status === "saving"}
+                  building={chat.status === "building"}
+                  publishing={chat.status === "publishing"}
                   onSavePreview={chat.savePreview}
+                  onBuildPreview={chat.buildPreview}
+                  onPublish={chat.publish}
                 />
                 {finalized && chat.storyId && (
                   <motion.div

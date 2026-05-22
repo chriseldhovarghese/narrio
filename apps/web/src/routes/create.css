@@ -164,6 +164,7 @@
 .welcome__input {
   background: transparent;
   border: 0;
+  caret-color: var(--accent-cool);
   color: var(--text-primary);
   font-family: var(--font-prose);
   font-size: 16px;
@@ -173,6 +174,13 @@
   padding: 6px 4px;
   resize: none;
   width: 100%;
+}
+
+.welcome__input:focus,
+.welcome__input:focus-visible {
+  background: transparent;
+  box-shadow: none;
+  outline: 0;
 }
 
 .welcome__input::placeholder {
@@ -770,6 +778,7 @@
 .chat-input {
   background: transparent;
   border: 0;
+  caret-color: var(--accent-cool);
   color: var(--text-primary);
   font-family: inherit;
   font-size: 16px;
@@ -778,6 +787,13 @@
   outline: none;
   padding: 18px 18px 8px;
   resize: none;
+}
+
+.chat-input:focus,
+.chat-input:focus-visible {
+  background: transparent;
+  box-shadow: none;
+  outline: 0;
 }
 
 .chat-input::placeholder {
@@ -977,6 +993,55 @@
   gap: 8px;
   justify-content: flex-end;
   grid-column: 1 / -1;
+}
+
+.document-pane__confirm {
+  align-items: center;
+  background: rgba(7, 9, 10, 0.72);
+  backdrop-filter: blur(10px);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 24px;
+  position: absolute;
+  z-index: 12;
+}
+
+.document-pane__confirm-card {
+  background:
+    linear-gradient(rgba(15, 17, 18, 0.96), rgba(15, 17, 18, 0.96)) padding-box,
+    linear-gradient(135deg, rgba(240, 217, 150, 0.42), rgba(140, 196, 180, 0.32)) border-box;
+  border: 1.5px solid transparent;
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 360px;
+  padding: 22px;
+  width: 100%;
+}
+
+.document-pane__confirm-card h3 {
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 760;
+  margin: 0;
+}
+
+.document-pane__confirm-card p {
+  color: rgba(244, 240, 230, 0.72);
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.document-pane__confirm-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 4px;
 }
 
 .document-pane__tabs {

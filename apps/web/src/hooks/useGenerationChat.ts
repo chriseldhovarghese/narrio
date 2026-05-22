@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   createGenerationJob,
+  prepareGenerationPreview,
+  publishGenerationJob,
   sendChatTurn,
   subscribeToJobDocument,
   subscribeToJobMessages,
@@ -10,7 +12,15 @@ import {
 import { isFirebaseConfigured } from "../services/firebase.js";
 import { uploadImportFile, type UploadImportResult } from "../services/importApi.js";
 
-export type ChatStatus = "idle" | "creating" | "uploading" | "sending" | "saving" | "error";
+export type ChatStatus =
+  | "idle"
+  | "creating"
+  | "uploading"
+  | "sending"
+  | "saving"
+  | "building"
+  | "publishing"
+  | "error";
 export type JobStatus = "PENDING" | "EXTRACTING" | "STRUCTURING" | "VALIDATING" | "ENRICHING" | "COMPILING" | "PREVIEWING" | "PREVIEW_READY" | "PUBLISHING" | "DONE" | "NEEDS_REVIEW" | "FAILED";
 
 export interface UseGenerationChatResult {
@@ -26,6 +36,8 @@ export interface UseGenerationChatResult {
   firebaseConfigured: boolean;
   sendMessage: (text: string, file?: File | null) => Promise<void>;
   savePreview: (nmd: string) => Promise<void>;
+  buildPreview: () => Promise<void>;
+  publish: () => Promise<void>;
   importFile: (file: File) => Promise<UploadImportResult>;
 }
 
@@ -161,6 +173,34 @@ export function useGenerationChat(options: UseGenerationChatOptions = {}): UseGe
     }
   }, [firebaseConfigured, jobId]);
 
+  const buildPreview = useCallback(async () => {
+    if (!jobId || !firebaseConfigured) return;
+    setErrorMessage(null);
+    setStatus("building");
+    try {
+      await prepareGenerationPreview(jobId);
+      setStatus("idle");
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : String(caught);
+      setErrorMessage(message);
+      setStatus("error");
+    }
+  }, [firebaseConfigured, jobId]);
+
+  const publish = useCallback(async () => {
+    if (!jobId || !firebaseConfigured) return;
+    setErrorMessage(null);
+    setStatus("publishing");
+    try {
+      await publishGenerationJob(jobId);
+      setStatus("idle");
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : String(caught);
+      setErrorMessage(message);
+      setStatus("error");
+    }
+  }, [firebaseConfigured, jobId]);
+
   const importFile = useCallback(
     async (file: File): Promise<UploadImportResult> => {
       if (!firebaseConfigured) {
@@ -198,6 +238,8 @@ export function useGenerationChat(options: UseGenerationChatOptions = {}): UseGe
     firebaseConfigured,
     sendMessage,
     savePreview,
+    buildPreview,
+    publish,
     importFile
   };
 }

@@ -1,4 +1,4 @@
-import { Check, Code2, FileText, Save } from "lucide-react";
+import { Check, Code2, FileText, Save, Sparkles, Send } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { JobStatus } from "../../hooks/useGenerationChat.js";
 
@@ -7,7 +7,11 @@ interface DocumentPaneProps {
   previewSsml: string;
   jobStatus: JobStatus;
   saving: boolean;
+  building: boolean;
+  publishing: boolean;
   onSavePreview: (nmd: string) => Promise<void>;
+  onBuildPreview: () => Promise<void>;
+  onPublish: () => Promise<void>;
 }
 
 type DocumentTab = "script" | "ssml";
@@ -17,7 +21,11 @@ export function DocumentPane({
   previewSsml,
   jobStatus,
   saving,
-  onSavePreview
+  building,
+  publishing,
+  onSavePreview,
+  onBuildPreview,
+  onPublish
 }: DocumentPaneProps) {
   const hasContent = draftDocument.trim().length > 0;
   const previewReady = jobStatus === "PREVIEW_READY" || jobStatus === "DONE";
@@ -25,9 +33,14 @@ export function DocumentPane({
   const needsReview = jobStatus === "NEEDS_REVIEW";
   const [tab, setTab] = useState<DocumentTab>("script");
   const [editableScript, setEditableScript] = useState(draftDocument);
+  const [confirmingPublish, setConfirmingPublish] = useState(false);
   const dirty = editableScript !== draftDocument;
   const cueCount = countCueTokens(draftDocument);
   const title = useMemo(() => extractTitle(draftDocument) ?? "The Untitled Story", [draftDocument]);
+
+  const inProgress = jobStatus === "PREVIEWING" || jobStatus === "PUBLISHING" || building || publishing;
+  const canBuildPreview = hasContent && !previewReady && !inProgress && !needsReview;
+  const canPublish = previewReady && !finalized && !inProgress && !dirty;
 
   useEffect(() => {
     setEditableScript(draftDocument);
@@ -36,6 +49,16 @@ export function DocumentPane({
   async function handleSave() {
     if (!dirty || saving) return;
     await onSavePreview(editableScript);
+  }
+
+  async function handleBuildPreview() {
+    if (!canBuildPreview) return;
+    await onBuildPreview();
+  }
+
+  async function handleConfirmPublish() {
+    setConfirmingPublish(false);
+    await onPublish();
   }
 
   return (
@@ -80,16 +103,49 @@ export function DocumentPane({
           </div>
         )}
 
-        {previewReady && !finalized && tab === "script" && (
+        {!previewReady && hasContent && (
           <div className="document-pane__actions">
             <button
               type="button"
               className="primary-button"
-              disabled={!dirty || saving}
+              disabled={!canBuildPreview}
+              onClick={() => void handleBuildPreview()}
+              title={
+                needsReview
+                  ? "Structure could not be approved. Revise the draft and try again."
+                  : "Run the enricher and prepare the final preview"
+              }
+            >
+              <Sparkles size={14} aria-hidden="true" />
+              {building || jobStatus === "PREVIEWING" ? "Building preview..." : "Build preview"}
+            </button>
+          </div>
+        )}
+
+        {previewReady && !finalized && tab === "script" && (
+          <div className="document-pane__actions">
+            <button
+              type="button"
+              className="ghost-button"
+              disabled={!dirty || saving || publishing}
               onClick={() => void handleSave()}
             >
               {dirty ? <Save size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
               {saving ? "Saving..." : dirty ? "Save preview" : "Saved"}
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={!canPublish}
+              onClick={() => setConfirmingPublish(true)}
+              title={
+                dirty
+                  ? "Save your edits before sending to the library."
+                  : "Move this story to your library and start audio rendering"
+              }
+            >
+              <Send size={14} aria-hidden="true" />
+              {publishing ? "Sending..." : "Send to library"}
             </button>
           </div>
         )}
@@ -98,14 +154,16 @@ export function DocumentPane({
           <p className="document-pane__status">
             {needsReview
               ? "Needs review. The structure could not be approved after retries."
-              : `Status: ${jobStatus.toLowerCase()}...`}
+              : building || jobStatus === "PREVIEWING"
+                ? "Running enricher... this can take a minute."
+                : `Status: ${jobStatus.toLowerCase()}...`}
           </p>
         )}
         {previewReady && (
           <p className="document-pane__status">
             {finalized
               ? "This story has been sent to the library."
-              : "Review this final result. Ask Narrio for changes, edit the script, then tell Narrio to send it to the library."}
+              : "Review the final result. Ask Narrio for revisions, edit the script directly, then click Send to library when it's ready."}
           </p>
         )}
       </header>
@@ -133,10 +191,41 @@ export function DocumentPane({
         ) : (
           <p className="document-empty">
             As you chat on the left, the full story will take shape here, paragraph by paragraph.
-            When it feels ready, ask Narrio to prepare the final preview.
+            When it looks ready, click <strong>Build preview</strong> above to run the enricher.
           </p>
         )}
       </article>
+
+      {confirmingPublish && (
+        <div className="document-pane__confirm" role="dialog" aria-modal="true" aria-labelledby="confirm-publish-title">
+          <div className="document-pane__confirm-card">
+            <h3 id="confirm-publish-title">Send to library?</h3>
+            <p>
+              This moves the story into your library and starts rendering the audio.
+              You won't be able to edit the script after this.
+            </p>
+            <div className="document-pane__confirm-actions">
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => setConfirmingPublish(false)}
+                disabled={publishing}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => void handleConfirmPublish()}
+                disabled={publishing}
+              >
+                <Send size={14} aria-hidden="true" />
+                {publishing ? "Sending..." : "Send to library"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

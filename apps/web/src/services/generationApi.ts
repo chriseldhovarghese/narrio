@@ -60,17 +60,20 @@ export async function sendChatTurn(input: SendChatTurnInput): Promise<SendChatTu
   return result.data;
 }
 
-export interface FinalizeJobResult {
+export interface PrepareGenerationPreviewResult {
   status: "PREVIEW_READY" | "NEEDS_REVIEW";
   nmd: string;
   ssml: string;
   rerunCount: number;
 }
 
-export async function finalizeGenerationJob(jobId: string): Promise<FinalizeJobResult> {
+export async function prepareGenerationPreview(jobId: string): Promise<PrepareGenerationPreviewResult> {
   await ensureAnonymousUser();
   const { functions } = getFirebase();
-  const callable = httpsCallable<{ jobId: string }, FinalizeJobResult>(functions, "prepareGenerationPreview");
+  const callable = httpsCallable<{ jobId: string }, PrepareGenerationPreviewResult>(
+    functions,
+    "prepareGenerationPreview"
+  );
   const result = await callable({ jobId });
   return result.data;
 }
