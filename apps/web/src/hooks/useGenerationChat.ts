@@ -15,6 +15,7 @@ export type JobStatus = "PENDING" | "EXTRACTING" | "STRUCTURING" | "VALIDATING" 
 
 export interface UseGenerationChatResult {
   jobId: string | null;
+  storyId: string | null;
   messages: ChatMessageDoc[];
   draftDocument: string;
   jobStatus: JobStatus;
@@ -36,6 +37,7 @@ const PLACEHOLDER_GREETING: ChatMessageDoc = {
 
 export function useGenerationChat(): UseGenerationChatResult {
   const [jobId, setJobId] = useState<string | null>(null);
+  const [storyId, setStoryId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessageDoc[]>([PLACEHOLDER_GREETING]);
   const [draftDocument, setDraftDocument] = useState("");
   const [jobStatus, setJobStatus] = useState<JobStatus>("PENDING");
@@ -52,9 +54,10 @@ export function useGenerationChat(): UseGenerationChatResult {
     unsubMessages.current = subscribeToJobMessages(jobId, (next) => {
       setMessages(next.length > 0 ? next : [PLACEHOLDER_GREETING]);
     });
-    unsubDoc.current = subscribeToJobDocument(jobId, (document, jobState) => {
-      setDraftDocument(document);
-      setJobStatus(jobState as JobStatus);
+    unsubDoc.current = subscribeToJobDocument(jobId, (snap) => {
+      setDraftDocument(snap.document);
+      setJobStatus(snap.status as JobStatus);
+      setStoryId(snap.storyId);
     });
     return () => {
       unsubMessages.current?.();
@@ -145,6 +148,7 @@ export function useGenerationChat(): UseGenerationChatResult {
 
   return {
     jobId,
+    storyId,
     messages,
     draftDocument,
     jobStatus,

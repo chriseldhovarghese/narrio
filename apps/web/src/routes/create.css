@@ -1,8 +1,289 @@
 .create-shell {
-  margin: 24px auto 0;
+  margin: 0 auto;
   max-width: 1500px;
-  padding: 0 4px 88px;
+  padding: 0 24px 64px;
+  position: relative;
 }
+
+.create-shell--welcome {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: calc(100dvh - 48px);
+}
+
+.create-shell--active {
+  padding-top: 24px;
+}
+
+.create-stage {
+  width: 100%;
+}
+
+/* ─── Welcome state (centered single terminal, ChatGPT-style) ───────────── */
+
+.welcome {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  margin: 0 auto;
+  max-width: 720px;
+  padding: 0 12px;
+  width: 100%;
+}
+
+.welcome__hero {
+  text-align: center;
+}
+
+.welcome__eyebrow {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  margin: 0 0 14px;
+  text-transform: uppercase;
+}
+
+.welcome h1 {
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: clamp(34px, 5vw, 52px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.04;
+  margin: 0 0 14px;
+  text-wrap: balance;
+}
+
+.welcome__lead {
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 1.6;
+  margin: 0 auto;
+  max-width: 52ch;
+}
+
+.welcome__form {
+  background: rgba(7, 10, 11, 0.62);
+  backdrop-filter: blur(28px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 22px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 24px 60px rgba(0, 0, 0, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 14px 10px;
+  transition: border-color var(--duration-quick) var(--ease-soft);
+}
+
+.welcome__form--drag {
+  border-color: rgba(140, 196, 180, 0.4);
+}
+
+.welcome__input {
+  background: transparent;
+  border: 0;
+  color: var(--text-primary);
+  font-family: var(--font-prose);
+  font-size: 16px;
+  line-height: 1.5;
+  min-height: 64px;
+  outline: none;
+  padding: 6px 4px;
+  resize: none;
+  width: 100%;
+}
+
+.welcome__input::placeholder {
+  color: var(--text-muted);
+}
+
+.welcome__row {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.welcome__attach {
+  align-items: center;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 12.5px;
+  gap: 7px;
+  max-width: 220px;
+  min-height: 32px;
+  overflow: hidden;
+  padding: 0 10px;
+  text-overflow: ellipsis;
+  transition: background var(--duration-quick) var(--ease-soft), color var(--duration-quick) var(--ease-soft);
+  white-space: nowrap;
+}
+
+.welcome__attach:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+}
+
+.welcome__send {
+  align-items: center;
+  background: var(--text-primary);
+  border: 0;
+  border-radius: 10px;
+  color: var(--bg-deep);
+  cursor: pointer;
+  display: inline-flex;
+  height: 34px;
+  justify-content: center;
+  transition: transform var(--duration-quick) var(--ease-soft), opacity var(--duration-quick) var(--ease-soft);
+  width: 34px;
+}
+
+.welcome__send:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.welcome__send:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+.welcome__send:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.welcome__suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.welcome__suggestions button {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 12.5px;
+  padding: 7px 14px;
+  transition:
+    background var(--duration-quick) var(--ease-soft),
+    border-color var(--duration-quick) var(--ease-soft),
+    color var(--duration-quick) var(--ease-soft);
+}
+
+.welcome__suggestions button:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--text-primary);
+}
+
+.welcome__error {
+  color: var(--danger);
+  font-size: 13px;
+  margin: 0;
+  text-align: center;
+}
+
+/* ─── Active state (chat dropped to 30/70) ─────────────────────────────── */
+
+.create-active__header {
+  margin: 0 4px 16px;
+}
+
+.create-active__header h1 {
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: clamp(26px, 3.4vw, 36px);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.05;
+  margin: 6px 0 0;
+}
+
+.create-active__grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(280px, 0.43fr) minmax(0, 1fr);
+  min-height: calc(100dvh - 180px);
+}
+
+.create-active__chat {
+  display: flex;
+  min-width: 0;
+}
+
+.create-active__document {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.create-active__handoff {
+  align-items: center;
+  background:
+    linear-gradient(135deg, rgba(140, 196, 180, 0.16), rgba(140, 196, 180, 0.04)),
+    rgba(7, 10, 11, 0.66);
+  border: 1px solid rgba(140, 196, 180, 0.28);
+  border-radius: 18px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  display: flex;
+  font-size: 14px;
+  gap: 14px;
+  justify-content: space-between;
+  padding: 14px 16px;
+}
+
+.create-active__handoff span {
+  color: var(--text-secondary);
+}
+
+.create-active__listen {
+  align-items: center;
+  background: var(--text-primary);
+  border: 0;
+  border-radius: 999px;
+  color: var(--bg-deep);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 16px;
+  transition: transform var(--duration-quick) var(--ease-soft);
+}
+
+.create-active__listen:hover {
+  transform: translateY(-1px);
+}
+
+.create-active__listen:active {
+  transform: scale(0.97);
+}
+
+@media (max-width: 960px) {
+  .create-active__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
 
 .create-header {
   align-items: end;

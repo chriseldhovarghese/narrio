@@ -1,44 +1,121 @@
+import { AnimatePresence, motion } from "framer-motion";
+import { Headphones } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { ChatPane } from "../components/create/ChatPane.js";
 import { DocumentPane } from "../components/create/DocumentPane.js";
+import { WelcomeTerminal } from "../components/create/WelcomeTerminal.js";
 import { useGenerationChat } from "../hooks/useGenerationChat.js";
 import "./create.css";
 
+type CreateMode = "welcome" | "active";
+
 export function Create() {
   const chat = useGenerationChat();
+  const navigate = useNavigate();
+  const [mode, setMode] = useState<CreateMode>("welcome");
+
+  // Transition out of welcome the moment a real user message lands.
+  useEffect(() => {
+    const hasRealMessage = chat.messages.some((message) => message.role === "user");
+    if (hasRealMessage || chat.jobId !== null) setMode("active");
+  }, [chat.messages, chat.jobId]);
+
+  const finalized = chat.jobStatus === "DONE" || chat.storyId !== null;
+  const canFinalize =
+    Boolean(chat.jobId) &&
+    chat.draftDocument.trim().length > 0 &&
+    chat.status === "idle" &&
+    !finalized;
 
   return (
-    <section className="create-shell">
-      <header className="create-header">
-        <p className="eyebrow">Create</p>
-        <h1>Bring a new story to life</h1>
-        <p className="create-subtitle">
-          Chat a story into being, or attach a book directly in the terminal and send it through the parser.
+    <section className={`create-shell create-shell--${mode}`} aria-labelledby="create-title">
+      {!chat.firebaseConfigured && (
+        <p className="create-banner create-banner--error">
+          Firebase is not configured. Set <code>VITE_FIREBASE_API_KEY</code> and the matching variables.
         </p>
-        {!chat.firebaseConfigured && (
-          <p className="create-banner create-banner--error">
-            Firebase is not configured. Set <code>VITE_FIREBASE_API_KEY</code> and the
-            matching Firebase variables to enable real Gemini conversations.
-          </p>
-        )}
-        {chat.errorMessage && <p className="create-banner create-banner--error">{chat.errorMessage}</p>}
-      </header>
+      )}
+      {chat.errorMessage && (
+        <p className="create-banner create-banner--error">{chat.errorMessage}</p>
+      )}
 
-      <div className="create-canvas">
-        <ChatPane
-          messages={chat.messages}
-          status={chat.status}
-          onSend={chat.sendMessage}
-        />
-        <DocumentPane
-          draftDocument={chat.draftDocument}
-          jobStatus={chat.jobStatus}
-          canFinalize={Boolean(chat.jobId) && chat.draftDocument.trim().length > 0 && chat.status === "idle"}
-          finalizing={chat.status === "finalizing"}
-          onFinalize={() => {
-            void chat.finalize();
-          }}
-        />
-      </div>
+      <AnimatePresence mode="wait" initial={false}>
+        {mode === "welcome" ? (
+          <motion.div
+            key="welcome"
+            className="create-stage create-stage--welcome"
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -24 }}
+            transition={{ type: "spring", stiffness: 220, damping: 26 }}
+          >
+            <WelcomeTerminal
+              onSend={async (text, file) => {
+                await chat.sendMessage(text, file);
+              }}
+              disabled={chat.status === "creating" || chat.status === "uploading"}
+              errorMessage={chat.errorMessage}
+            />
+          </motion.div>
+        ) : (
+          <motion.div
+            key="active"
+            className="create-stage create-stage--active"
+            initial={{ opacity: 0, y: 32 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ type: "spring", stiffness: 180, damping: 28 }}
+          >
+            <header className="create-active__header">
+              <p className="eyebrow" id="create-title">Create</p>
+              <h1>Shape the draft</h1>
+            </header>
+
+            <div className="create-active__grid">
+              <div className="create-active__chat">
+                <ChatPane
+                  messages={chat.messages}
+                  status={chat.status}
+                  onSend={chat.sendMessage}
+                />
+              </div>
+              <div className="create-active__document">
+                <DocumentPane
+                  draftDocument={chat.draftDocument}
+                  jobStatus={chat.jobStatus}
+                  canFinalize={canFinalize}
+                  finalizing={chat.status === "finalizing"}
+                  onFinalize={async () => {
+                    await chat.finalize();
+                  }}
+                />
+                {finalized && chat.storyId && (
+                  <motion.div
+                    className="create-active__handoff"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ type: "spring", stiffness: 220, damping: 24 }}
+                    role="status"
+                  >
+                    <span>
+                      Your story is in the library. Open the first module to start listening.
+                    </span>
+                    <button
+                      type="button"
+                      className="create-active__listen"
+                      onClick={() => {
+                        navigate(`/stories/${chat.storyId}/modules/module-001`);
+                      }}
+                    >
+                      <Headphones size={15} strokeWidth={1.8} aria-hidden="true" />
+                      Listen now
+                    </button>
+                  </motion.div>
+                )}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 }

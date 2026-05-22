@@ -1,0 +1,455 @@
+/* ─── Shell layout ─────────────────────────────────────────────────────────
+   Two-column grid. Sidebar sits OUTSIDE the rounded content panel, in the
+   gutter, so the content reads as a card floating over the backdrop.
+
+   The shell is `100dvh` so the inner content panel can scroll on its own
+   axis without the page itself scrolling — gives a "desktop app" feel.
+*/
+
+.shell {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  min-height: 100dvh;
+  padding: 12px;
+  position: relative;
+  isolation: isolate;
+}
+
+.shell__content {
+  background: rgba(10, 14, 14, 0.74);
+  backdrop-filter: blur(34px) saturate(155%);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 28px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 32px 80px rgba(0, 0, 0, 0.46);
+  height: calc(100dvh - 24px);
+  min-width: 0;
+  overflow: hidden auto;
+  position: relative;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+}
+
+.shell__content::-webkit-scrollbar {
+  width: 8px;
+}
+
+.shell__content::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+}
+
+/* ─── Sidebar / side-rail ──────────────────────────────────────────────────
+   Two states: collapsed (icon-only, 64px wide) and expanded (264px). The
+   transition is `width` driven by a CSS variable for snappy reflow.
+*/
+
+.side-rail {
+  --rail-width: 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: calc(100dvh - 24px);
+  padding: 14px 10px;
+  position: sticky;
+  top: 12px;
+  width: var(--rail-width);
+  transition: width var(--duration-soft) var(--ease-soft);
+}
+
+.side-rail--expanded {
+  --rail-width: 264px;
+}
+
+.side-rail__brand {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+  padding: 4px 6px;
+}
+
+.brand-mark {
+  align-items: center;
+  color: var(--text-primary);
+  display: inline-flex;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  gap: 9px;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.brand-mark__glyph {
+  background:
+    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.28), transparent 55%),
+    linear-gradient(135deg, var(--accent), var(--accent-cool));
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  display: inline-block;
+  flex-shrink: 0;
+  height: 22px;
+  width: 22px;
+}
+
+.side-rail:not(.side-rail--expanded) .brand-mark__name {
+  display: none;
+}
+
+.side-rail__toggle {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 30px;
+  justify-content: center;
+  padding: 0;
+  transition: background var(--duration-quick) var(--ease-soft), color var(--duration-quick) var(--ease-soft);
+  width: 30px;
+}
+
+.side-rail__toggle:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+}
+
+.side-rail:not(.side-rail--expanded) .side-rail__toggle {
+  display: none;
+}
+
+.side-rail__new {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  color: var(--text-primary);
+  display: inline-flex;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  gap: 8px;
+  justify-content: flex-start;
+  letter-spacing: -0.005em;
+  min-height: 40px;
+  padding: 0 10px;
+  text-decoration: none;
+  transition: background var(--duration-quick) var(--ease-soft), border-color var(--duration-quick) var(--ease-soft);
+}
+
+.side-rail__new:hover {
+  background: rgba(255, 255, 255, 0.085);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.side-rail:not(.side-rail--expanded) .side-rail__new span {
+  display: none;
+}
+
+.side-rail:not(.side-rail--expanded) .side-rail__new {
+  justify-content: center;
+  padding: 0;
+}
+
+.side-rail__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.side-link {
+  align-items: center;
+  background: transparent;
+  border-radius: 8px;
+  color: var(--text-muted);
+  display: flex;
+  font-size: 13px;
+  font-weight: 500;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 10px;
+  text-decoration: none;
+  transition: background var(--duration-quick) var(--ease-soft), color var(--duration-quick) var(--ease-soft);
+}
+
+.side-link:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+}
+
+.side-link--active {
+  background: rgba(255, 255, 255, 0.075);
+  color: var(--text-primary);
+}
+
+.side-rail:not(.side-rail--expanded) .side-link span:last-child {
+  display: none;
+}
+
+.side-rail:not(.side-rail--expanded) .side-link {
+  justify-content: center;
+  padding: 0;
+}
+
+.side-rail__divider {
+  background: rgba(255, 255, 255, 0.06);
+  height: 1px;
+  margin: 4px 6px;
+}
+
+.side-rail__sessions {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+}
+
+.side-rail__sessions::-webkit-scrollbar {
+  width: 6px;
+}
+
+.side-rail__sessions::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 4px;
+}
+
+.side-rail:not(.side-rail--expanded) .side-rail__sessions {
+  display: none;
+}
+
+.side-rail__heading {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  margin: 4px 8px 6px;
+  text-transform: uppercase;
+}
+
+.side-rail__bucket {
+  margin: 0 0 12px;
+}
+
+.side-rail__bucket-label {
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  margin: 6px 8px 4px;
+  text-transform: none;
+}
+
+.side-rail__sessions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.side-rail__session {
+  align-items: center;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  display: flex;
+  font-size: 12.5px;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 8px;
+  text-decoration: none;
+  transition: background var(--duration-quick) var(--ease-soft), color var(--duration-quick) var(--ease-soft);
+}
+
+.side-rail__session:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+}
+
+.side-rail__session--active {
+  background: rgba(255, 255, 255, 0.075);
+  color: var(--text-primary);
+}
+
+.side-rail__session-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-rail__session--skeleton {
+  min-height: 30px;
+  pointer-events: none;
+}
+
+.side-rail__session--skeleton span {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 0%,
+    rgba(255, 255, 255, 0.1) 50%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+  background-size: 200% 100%;
+  animation: side-rail-shimmer 1.4s infinite linear;
+  border-radius: 4px;
+  display: block;
+  height: 14px;
+  margin: 6px 8px;
+  width: calc(100% - 16px);
+}
+
+@keyframes side-rail-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+.side-rail__empty {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  margin: 8px 10px;
+}
+
+.side-rail__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+}
+
+.side-rail__foot-link {
+  align-items: center;
+  border-radius: 8px;
+  color: var(--text-muted);
+  display: flex;
+  font-size: 12.5px;
+  gap: 10px;
+  min-height: 32px;
+  padding: 0 10px;
+  text-decoration: none;
+  transition: background var(--duration-quick) var(--ease-soft), color var(--duration-quick) var(--ease-soft);
+}
+
+.side-rail__foot-link:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+}
+
+.side-rail:not(.side-rail--expanded) .side-rail__foot-link span {
+  display: none;
+}
+
+.side-rail:not(.side-rail--expanded) .side-rail__foot-link {
+  justify-content: center;
+  padding: 0;
+}
+
+/* ─── Shell backdrop (lovable-style blobs) ──────────────────────────────── */
+
+.shell-backdrop {
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  position: fixed;
+  z-index: -1;
+}
+
+.shell-backdrop__blob {
+  border-radius: 50%;
+  display: block;
+  filter: blur(96px);
+  height: 520px;
+  opacity: 0.5;
+  position: absolute;
+  width: 520px;
+  will-change: transform;
+}
+
+.shell-backdrop__blob--amber {
+  background: radial-gradient(circle, rgba(232, 197, 110, 0.6) 0%, rgba(232, 197, 110, 0) 64%);
+  left: -120px;
+  top: -160px;
+  animation: blob-drift-a 36s ease-in-out infinite alternate;
+}
+
+.shell-backdrop__blob--mint {
+  background: radial-gradient(circle, rgba(140, 196, 180, 0.55) 0%, rgba(140, 196, 180, 0) 65%);
+  bottom: -160px;
+  right: -160px;
+  animation: blob-drift-b 44s ease-in-out infinite alternate;
+}
+
+.shell-backdrop__blob--rose {
+  background: radial-gradient(circle, rgba(239, 154, 140, 0.32) 0%, rgba(239, 154, 140, 0) 64%);
+  left: 45%;
+  top: 50%;
+  animation: blob-drift-c 52s ease-in-out infinite alternate;
+}
+
+.shell-backdrop__grain {
+  background:
+    repeating-radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.012) 0 1px, transparent 1px 3px);
+  inset: 0;
+  mix-blend-mode: overlay;
+  opacity: 0.5;
+  position: absolute;
+}
+
+@keyframes blob-drift-a {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(140px, 80px, 0) scale(1.18); }
+}
+
+@keyframes blob-drift-b {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(-180px, -120px, 0) scale(1.12); }
+}
+
+@keyframes blob-drift-c {
+  0%   { transform: translate3d(0, 0, 0) scale(0.9); }
+  100% { transform: translate3d(-90px, -60px, 0) scale(1.18); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell-backdrop__blob {
+    animation: none;
+  }
+}
+
+/* ─── Responsive collapse ──────────────────────────────────────────────── */
+
+@media (max-width: 760px) {
+  .shell {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .side-rail {
+    height: auto;
+    position: sticky;
+    top: 8px;
+    width: auto;
+    z-index: 5;
+  }
+
+  .side-rail--expanded {
+    --rail-width: 100%;
+  }
+
+  .shell__content {
+    height: calc(100dvh - 88px);
+  }
+}

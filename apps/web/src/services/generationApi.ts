@@ -100,9 +100,15 @@ export function subscribeToJobMessages(
   });
 }
 
+export interface JobDocumentSnapshot {
+  document: string;
+  status: string;
+  storyId: string | null;
+}
+
 export function subscribeToJobDocument(
   jobId: string,
-  onUpdate: (draftDocument: string, status: string) => void
+  onUpdate: (snapshot: JobDocumentSnapshot) => void
 ): Unsubscribe {
   const { firestore } = getFirebase();
   const ref = doc(firestore, "generationJobs", jobId);
@@ -113,6 +119,10 @@ export function subscribeToJobDocument(
       || String(data["finalNmd"] ?? "")
       || String(data["structuredNmd"] ?? "")
       || String(data["draftDocument"] ?? "");
-    onUpdate(document, String(data["status"] ?? "PENDING"));
+    onUpdate({
+      document,
+      status: String(data["status"] ?? "PENDING"),
+      storyId: typeof data["storyId"] === "string" ? data["storyId"] : null
+    });
   });
 }

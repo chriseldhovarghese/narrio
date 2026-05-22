@@ -23,7 +23,26 @@ describe("library components", () => {
     expect(html).toContain(story.title);
     expect(html).toContain(`/stories/${story.id}`);
     expect(html).toContain("new-card-glow");
-    expect(html).toContain("Ready");
+    // Minimal subtitle shows duration when READY + has duration. The legacy
+    // status badge has been removed in favor of a single subtitle line.
+    expect(html).toContain("9 min");
+  });
+
+  it("renders the building subtitle while modularizing", () => {
+    const story = fixtureStory({
+      id: "story-fog",
+      title: "Quiet River, Loud Fog",
+      status: "MODULARIZING",
+      estimatedDurationSec: 0
+    });
+
+    const html = renderToString(
+      <MemoryRouter>
+        <StoryCard story={story} />
+      </MemoryRouter>
+    );
+
+    expect(html).toContain("Building");
   });
 
   it("renders rows and the empty state shell", () => {
