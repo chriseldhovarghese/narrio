@@ -1,6 +1,7 @@
 import type {
   Module,
   ModuleAudio,
+  ModuleAudioSegment,
   ModuleBridges,
   ModuleStatus,
   RealtimeOrbState,
@@ -184,6 +185,7 @@ function moduleAudioValue(value: unknown): ModuleAudio | null {
   if (!url || !storagePath || !hash) return null;
   const wordTimings = wordTimingsValue(audio["wordTimings"]);
   const sentenceTimings = sentenceTimingsValue(audio["sentenceTimings"]);
+  const segments = moduleAudioSegmentsValue(audio["segments"]);
 
   return {
     url,
@@ -191,9 +193,37 @@ function moduleAudioValue(value: unknown): ModuleAudio | null {
     hash,
     durationSec,
     renderedAt: timestampValue(audio["renderedAt"]) ?? new Date(0),
+    ...(segments ? { segments } : {}),
     ...(wordTimings ? { wordTimings } : {}),
     ...(sentenceTimings ? { sentenceTimings } : {})
   };
+}
+
+function moduleAudioSegmentsValue(value: unknown): ModuleAudioSegment[] | null {
+  if (!Array.isArray(value)) return null;
+  const segments: ModuleAudioSegment[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const segment = entry as Record<string, unknown>;
+    const kind = segment["kind"];
+    if (kind !== "narration" && kind !== "sfx") continue;
+    const url = nullableString(segment["url"]);
+    const storagePath = nullableString(segment["storagePath"]);
+    if (!url || !storagePath) continue;
+    const durationSecValue = segment["durationSec"];
+    const durationSec = typeof durationSecValue === "number" && Number.isFinite(durationSecValue)
+      ? durationSecValue
+      : 0;
+    const prompt = typeof segment["prompt"] === "string" ? segment["prompt"] : undefined;
+    segments.push({
+      kind,
+      url,
+      storagePath,
+      durationSec,
+      ...(prompt ? { prompt } : {})
+    });
+  }
+  return segments.length > 0 ? segments : null;
 }
 
 function wordTimingsValue(value: unknown): WordTiming[] | null {

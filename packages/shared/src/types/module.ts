@@ -13,11 +13,22 @@ export interface ModuleBridges {
   outro: string;
 }
 
+export type ModuleAudioSegmentKind = "narration" | "sfx";
+
+export interface ModuleAudioSegment {
+  kind: ModuleAudioSegmentKind;
+  url: string;
+  storagePath: string;
+  durationSec: number;
+  prompt?: string;
+}
+
 export interface ModuleAudio {
   url: string;
   storagePath: string;
   hash: string;
   durationSec: number;
+  segments?: ModuleAudioSegment[];
   wordTimings?: WordTiming[];
   sentenceTimings?: SentenceTiming[];
   renderedAt: TimestampLike;

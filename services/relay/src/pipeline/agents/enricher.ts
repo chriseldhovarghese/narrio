@@ -82,7 +82,7 @@ export async function enrich(input: EnricherInput, options: EnricherOptions = {}
     }
     const normalized = {
       ...parsed,
-      enrichedNmd: normalizeVoiceDirectives(input, parsed.enrichedNmd)
+      enrichedNmd: normalizeSfxDirectives(normalizeVoiceDirectives(input, parsed.enrichedNmd))
     };
 
     const validation = validateEnrichedNmd(input.chunkText, normalized.enrichedNmd);
@@ -173,6 +173,35 @@ export function parseEnricherResponse(raw: string): ParsedEnricherResponse | nul
   } catch {
     return null;
   }
+}
+
+const SFX_CUE_CANONICAL_NAMES: ReadonlySet<string> = new Set([
+  "applause",
+  "clapping",
+  "coin clinks",
+  "distant thunder",
+  "door creaks",
+  "footsteps",
+  "gentle footsteps",
+  "heartbeat",
+  "leaves rustling",
+  "page turns",
+  "soft chime",
+  "wind rustling"
+]);
+
+export function normalizeSfxDirectives(enrichedNmd: string): string {
+  return enrichedNmd.replace(/\[([a-z][a-z0-9 _-]*)\]/giu, (raw, rawName: string) => {
+    const canonical = rawName
+      .toLowerCase()
+      .replace(/[_-]+/gu, " ")
+      .replace(/\s+/gu, " ")
+      .trim();
+    if (SFX_CUE_CANONICAL_NAMES.has(canonical)) {
+      return `[${canonical}]`;
+    }
+    return raw;
+  });
 }
 
 export function normalizeVoiceDirectives(input: EnricherInput, enrichedNmd: string): string {
@@ -314,14 +343,17 @@ Allowed directives:
 - [softly]
 - [giggling]
 - [footsteps]
-- [door-creaks]
-- [wind-rustling]
-- [leaves-rustling]
-- [soft-chime]
-- [coin-clinks]
-- [distant-thunder]
-- [page-turns]
+- [gentle footsteps]
+- [door creaks]
+- [wind rustling]
+- [leaves rustling]
+- [soft chime]
+- [coin clinks]
+- [distant thunder]
+- [page turns]
 - [heartbeat]
+- [applause]
+- [clapping]
 - [pace: 0.95] through [pace: 1.1]
 - [pitch: -2st] or [pitch: +2st]
 - [voice: alias]
@@ -346,6 +378,7 @@ Rules:
 - Do not over-explain delivery; the audio text should remain compact because generation is billed by character.
 - Use [voice: voiceHint] for character turns when Known characters includes a voiceHint alias.
 - Do not output placeholders like [character:{name of character}], [charector:...], or any misspelled voice directive.
+- Write multi-word audio tags with spaces, not hyphens or underscores. Use [door creaks], not [door-creaks] or [door_creaks].
 
 Chapter context:
 {{chapterContext}}

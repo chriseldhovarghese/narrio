@@ -194,7 +194,21 @@ export {
   type ElevenLabsTextSegment,
   type ElevenLabsTtsClientOptions,
   type ElevenLabsTtsMode,
-  type ElevenLabsVoiceSettings
+  type ElevenLabsVoiceSettings,
+  createElevenLabsSoundEffectsClient,
+  type ElevenLabsSoundEffectsClient,
+  type ElevenLabsSoundEffectsClientOptions,
+  type ElevenLabsSoundEffectsFetch,
+  type ElevenLabsSoundEffectsFetchResponse,
+  type ElevenLabsSoundEffectsRequest,
+  type ElevenLabsSoundEffectsResult,
+  isSfxCueName,
+  planTtsRenderSegments,
+  type PlanTtsRenderSegmentsInput,
+  type TtsRenderNarrationSegment,
+  type TtsRenderSegment,
+  type TtsRenderSegmentKind,
+  type TtsRenderSfxSegment
 } from "./tts/index.js";
 
 export {

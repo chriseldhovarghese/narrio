@@ -37,3 +37,23 @@ export {
   type ElevenLabsTtsMode,
   type ElevenLabsVoiceSettings
 } from "./elevenLabsTts.js";
+
+export {
+  createElevenLabsSoundEffectsClient,
+  type ElevenLabsSoundEffectsClient,
+  type ElevenLabsSoundEffectsClientOptions,
+  type ElevenLabsSoundEffectsFetch,
+  type ElevenLabsSoundEffectsFetchResponse,
+  type ElevenLabsSoundEffectsRequest,
+  type ElevenLabsSoundEffectsResult
+} from "./elevenLabsSoundEffects.js";
+
+export {
+  isSfxCueName,
+  planTtsRenderSegments,
+  type PlanTtsRenderSegmentsInput,
+  type TtsRenderNarrationSegment,
+  type TtsRenderSegment,
+  type TtsRenderSegmentKind,
+  type TtsRenderSfxSegment
+} from "./renderPlan.js";

@@ -4,6 +4,7 @@ import {
   DEFAULT_VOICE_PARAMS,
   type Module,
   type ModuleAudio,
+  type ModuleAudioSegment,
   type ModuleBridges,
   type ModuleSpec,
   type ModuleStatus,
@@ -13,16 +14,24 @@ import {
   type VoiceParams
 } from "@narrio/shared";
 import {
+  createElevenLabsSoundEffectsClient,
   createElevenLabsTtsClient,
   formatTtsSsml,
   MAX_MODULE_NMD_CHARACTERS,
   modularizeNmd,
+  planTtsRenderSegments,
   writeModuleBridges,
   type BridgeWriterInput,
+  type ElevenLabsSoundEffectsClient,
   type FormatTtsSsmlInput,
-  type ModularizerInput
+  type ModularizerInput,
+  type TtsRenderSegment
 } from "@narrio/relay/pipeline";
-import { renderModuleAudio } from "../workers/renderModuleAudio.js";
+import {
+  renderModuleAudio,
+  renderModuleAudioWithSegments,
+  type RenderModuleSegmentInput
+} from "../workers/renderModuleAudio.js";
 import {
   DEFAULT_RENDER_WINDOW_SIZE,
   firstWindowReady,
@@ -396,15 +405,36 @@ async function renderSingleModule(
   });
 
   try {
+    const voice = module.voiceParams ?? DEFAULT_VOICE_PARAMS;
     const request: TtsRequest = {
       ssml: module.ssmlScript,
-      voice: module.voiceParams ?? DEFAULT_VOICE_PARAMS,
+      voice,
       storyId: options.storyId,
       moduleId: module.id
     };
-    const response = options.renderAudio
-      ? await options.renderAudio(request)
-      : await renderModuleAudio(request, { client: createRuntimeTtsClient() });
+
+    let response: TtsResponse;
+    if (options.renderAudio) {
+      response = await options.renderAudio(request);
+    } else {
+      const renderInputs = buildSegmentRenderInputs(module, voice);
+      if (renderInputs && renderInputs.length > 0) {
+        const ttsClient = createRuntimeTtsClient();
+        const sfxClient = createRuntimeSoundEffectsClient();
+        response = await renderModuleAudioWithSegments(
+          {
+            storyId: options.storyId,
+            moduleId: module.id,
+            voice,
+            ssml: module.ssmlScript,
+            segments: renderInputs
+          },
+          { client: ttsClient, sfxClient }
+        );
+      } else {
+        response = await renderModuleAudio(request, { client: createRuntimeTtsClient() });
+      }
+    }
     const audio = buildModuleAudio(response, options.now?.() ?? new Date());
     await options.store.updateModule(options.storyId, module.id, {
       status: "READY",
@@ -422,11 +452,47 @@ async function renderSingleModule(
   }
 }
 
+function buildSegmentRenderInputs(
+  module: JourneyModuleRecord,
+  voice: VoiceParams
+): RenderModuleSegmentInput[] | undefined {
+  if (process.env.NARRIO_SFX_ENABLED === "false") return undefined;
+  const bridges = module.bridges ?? { intro: "", outro: "" };
+  const plan = planTtsRenderSegments({ moduleNmd: module.bodyNmd, bridges });
+  if (!plan.some((segment) => segment.kind === "sfx")) return undefined;
+  return planToRenderInputs(plan, voice.voiceId);
+}
+
+function planToRenderInputs(
+  plan: readonly TtsRenderSegment[],
+  defaultVoice: string
+): RenderModuleSegmentInput[] {
+  const inputs: RenderModuleSegmentInput[] = [];
+  for (const segment of plan) {
+    if (segment.kind === "narration") {
+      const ssml = formatTtsSsml({
+        moduleNmd: segment.text,
+        bridges: { intro: "", outro: "" },
+        defaultVoice
+      });
+      if (ssml === "<speak/>") continue;
+      inputs.push({ kind: "narration", ssml });
+    } else {
+      inputs.push({ kind: "sfx", prompt: segment.prompt });
+    }
+  }
+  return inputs;
+}
+
 function createRuntimeTtsClient() {
   if (TTS_RUNTIME_PROVIDER !== "elevenlabs") {
     throw new Error(`Unsupported TTS runtime provider: ${TTS_RUNTIME_PROVIDER}`);
   }
   return createElevenLabsTtsClient();
+}
+
+function createRuntimeSoundEffectsClient(): ElevenLabsSoundEffectsClient {
+  return createElevenLabsSoundEffectsClient();
 }
 
 function buildModuleRecord(
@@ -457,12 +523,21 @@ function buildModuleRecord(
 }
 
 function buildModuleAudio(response: TtsResponse, renderedAt: Date): ModuleAudio {
+  const segments: ModuleAudioSegment[] | undefined = response.segments?.map((segment) => ({
+    kind: segment.kind,
+    url: segment.audioUrl,
+    storagePath: segment.audioStoragePath,
+    durationSec: segment.durationSec,
+    ...(segment.prompt ? { prompt: segment.prompt } : {})
+  }));
+
   return {
     url: response.audioUrl,
     storagePath: response.audioStoragePath,
     hash: response.hash,
     durationSec: response.durationSec,
     renderedAt,
+    ...(segments && segments.length > 0 ? { segments } : {}),
     ...(response.wordTimings ? { wordTimings: response.wordTimings } : {}),
     ...(response.sentenceTimings ? { sentenceTimings: response.sentenceTimings } : {})
   };
@@ -556,13 +631,31 @@ function isModuleBridges(value: unknown): value is ModuleBridges {
 }
 
 function isModuleAudio(value: unknown): value is ModuleAudio {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    typeof (value as { url?: unknown }).url !== "string" ||
+    typeof (value as { storagePath?: unknown }).storagePath !== "string" ||
+    typeof (value as { hash?: unknown }).hash !== "string" ||
+    typeof (value as { durationSec?: unknown }).durationSec !== "number"
+  ) {
+    return false;
+  }
+  const segments = (value as { segments?: unknown }).segments;
+  if (segments === undefined) return true;
+  if (!Array.isArray(segments)) return false;
+  return segments.every(isModuleAudioSegment);
+}
+
+function isModuleAudioSegment(value: unknown): value is ModuleAudioSegment {
+  if (typeof value !== "object" || value === null) return false;
+  const segment = value as Record<string, unknown>;
   return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { url?: unknown }).url === "string" &&
-    typeof (value as { storagePath?: unknown }).storagePath === "string" &&
-    typeof (value as { hash?: unknown }).hash === "string" &&
-    typeof (value as { durationSec?: unknown }).durationSec === "number"
+    (segment["kind"] === "narration" || segment["kind"] === "sfx") &&
+    typeof segment["url"] === "string" &&
+    typeof segment["storagePath"] === "string" &&
+    typeof segment["durationSec"] === "number" &&
+    (segment["prompt"] === undefined || typeof segment["prompt"] === "string")
   );
 }
 

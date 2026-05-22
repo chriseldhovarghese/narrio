@@ -1,6 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import { getStorage } from "firebase-admin/storage";
-import type { TtsRequest, TtsResponse, WordTiming, SentenceTiming, VoiceParams } from "@narrio/shared";
+import type {
+  TtsRequest,
+  TtsResponse,
+  TtsResponseSegment,
+  WordTiming,
+  SentenceTiming,
+  VoiceParams
+} from "@narrio/shared";
 
 export interface RenderModuleAudioClient {
   synthesize(request: TtsRequest): Promise<RenderModuleAudioSynthesis>;
@@ -41,6 +48,35 @@ export interface AudioStorageFile {
   getSignedUrl(config: { action: "read"; expires: number | string | Date }): Promise<[string]>;
 }
 
+export interface RenderModuleAudioSfxClient {
+  synthesize(request: { prompt: string; durationSec?: number }): Promise<{
+    audio: Buffer;
+    durationSec: number;
+    contentType?: string;
+  }>;
+}
+
+export type RenderModuleSegmentInput =
+  | { kind: "narration"; ssml: string }
+  | { kind: "sfx"; prompt: string; durationSec?: number };
+
+export interface RenderModuleAudioWithSegmentsOptions {
+  client: RenderModuleAudioClient;
+  sfxClient: RenderModuleAudioSfxClient;
+  bucket?: AudioStorageBucket;
+  now?: () => Date;
+  signedUrlTtlMs?: number;
+}
+
+export interface RenderModuleAudioWithSegmentsRequest {
+  storyId: string;
+  moduleId: string;
+  voice: VoiceParams;
+  segments: RenderModuleSegmentInput[];
+  /** Original full SSML used for the input hash and to retain compatibility. */
+  ssml: string;
+}
+
 const DEFAULT_SIGNED_URL_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const DEFAULT_AUDIO_CONTENT_TYPE = "audio/mpeg";
 
@@ -78,11 +114,7 @@ export async function renderModuleAudio(
     }
   });
 
-  const now = options.now?.() ?? new Date();
-  const expires = now.getTime() + (options.signedUrlTtlMs ?? DEFAULT_SIGNED_URL_TTL_MS);
-  const [audioUrl] = await file
-    .getSignedUrl({ action: "read", expires })
-    .catch(() => [buildFirebaseStorageDownloadUrl(bucket, audioStoragePath, downloadToken)] as [string]);
+  const audioUrl = await resolveAudioUrl(file, bucket, audioStoragePath, downloadToken, options);
 
   return {
     audioUrl,
@@ -92,6 +124,189 @@ export async function renderModuleAudio(
     ...(synthesis.wordTimings ? { wordTimings: synthesis.wordTimings } : {}),
     ...(synthesis.sentenceTimings ? { sentenceTimings: synthesis.sentenceTimings } : {})
   };
+}
+
+export async function renderModuleAudioWithSegments(
+  request: RenderModuleAudioWithSegmentsRequest,
+  options: RenderModuleAudioWithSegmentsOptions
+): Promise<TtsResponse> {
+  if (!request.segments.length) {
+    throw new Error("renderModuleAudioWithSegments requires at least one segment.");
+  }
+  validateStorageId("storyId", request.storyId);
+  validateStorageId("moduleId", request.moduleId);
+  if (!request.voice.voiceId.trim()) {
+    throw new Error("voice.voiceId is required.");
+  }
+
+  const bucket = options.bucket ?? getStorage().bucket();
+  const audioStoragePath = buildModuleAudioStoragePath(request.storyId, request.moduleId);
+  const hash = createRenderInputHash({
+    ssml: request.ssml,
+    voice: request.voice,
+    storyId: request.storyId,
+    moduleId: request.moduleId
+  });
+  const downloadToken = randomUUID();
+
+  const rendered: Array<{
+    kind: "narration" | "sfx";
+    audio: Buffer;
+    durationSec: number;
+    storagePath: string;
+    audioUrl: string;
+    prompt?: string;
+    contentType: string;
+  }> = [];
+
+  for (const [index, segment] of request.segments.entries()) {
+    const segmentStoragePath = buildSegmentStoragePath(request.storyId, request.moduleId, index);
+    const segmentFile = bucket.file(segmentStoragePath);
+    const segmentToken = randomUUID();
+
+    if (segment.kind === "narration") {
+      const synthesis = await options.client.synthesize({
+        ssml: segment.ssml,
+        voice: request.voice,
+        storyId: request.storyId,
+        moduleId: request.moduleId
+      });
+      if (synthesis.audio.byteLength === 0) {
+        throw new Error("TTS provider returned empty audio for narration segment.");
+      }
+      const contentType = synthesis.contentType ?? DEFAULT_AUDIO_CONTENT_TYPE;
+      await segmentFile.save(synthesis.audio, {
+        contentType,
+        resumable: false,
+        metadata: {
+          cacheControl: "public, max-age=31536000, immutable",
+          metadata: {
+            storyId: request.storyId,
+            moduleId: request.moduleId,
+            segmentIndex: String(index),
+            segmentKind: "narration",
+            firebaseStorageDownloadTokens: segmentToken
+          }
+        }
+      });
+      const audioUrl = await resolveAudioUrl(
+        segmentFile,
+        bucket,
+        segmentStoragePath,
+        segmentToken,
+        options
+      );
+      rendered.push({
+        kind: "narration",
+        audio: synthesis.audio,
+        durationSec: synthesis.durationSec,
+        storagePath: segmentStoragePath,
+        audioUrl,
+        contentType
+      });
+      continue;
+    }
+
+    const sfx = await options.sfxClient.synthesize({
+      prompt: segment.prompt,
+      ...(segment.durationSec !== undefined ? { durationSec: segment.durationSec } : {})
+    });
+    if (sfx.audio.byteLength === 0) {
+      throw new Error("Sound effect provider returned empty audio.");
+    }
+    const contentType = sfx.contentType ?? DEFAULT_AUDIO_CONTENT_TYPE;
+    await segmentFile.save(sfx.audio, {
+      contentType,
+      resumable: false,
+      metadata: {
+        cacheControl: "public, max-age=31536000, immutable",
+        metadata: {
+          storyId: request.storyId,
+          moduleId: request.moduleId,
+          segmentIndex: String(index),
+          segmentKind: "sfx",
+          sfxPrompt: segment.prompt.slice(0, 120),
+          firebaseStorageDownloadTokens: segmentToken
+        }
+      }
+    });
+    const audioUrl = await resolveAudioUrl(
+      segmentFile,
+      bucket,
+      segmentStoragePath,
+      segmentToken,
+      options
+    );
+    rendered.push({
+      kind: "sfx",
+      audio: sfx.audio,
+      durationSec: sfx.durationSec,
+      storagePath: segmentStoragePath,
+      audioUrl,
+      prompt: segment.prompt,
+      contentType
+    });
+  }
+
+  const combined = Buffer.concat(rendered.map((segment) => segment.audio));
+  const combinedContentType =
+    rendered.find((segment) => segment.kind === "narration")?.contentType
+    ?? rendered[0]?.contentType
+    ?? DEFAULT_AUDIO_CONTENT_TYPE;
+  const combinedFile = bucket.file(audioStoragePath);
+  await combinedFile.save(combined, {
+    contentType: combinedContentType,
+    resumable: false,
+    metadata: {
+      cacheControl: "public, max-age=31536000, immutable",
+      metadata: {
+        storyId: request.storyId,
+        moduleId: request.moduleId,
+        hash,
+        segmentCount: String(rendered.length),
+        firebaseStorageDownloadTokens: downloadToken
+      }
+    }
+  });
+  const combinedAudioUrl = await resolveAudioUrl(
+    combinedFile,
+    bucket,
+    audioStoragePath,
+    downloadToken,
+    options
+  );
+
+  const totalDurationSec = rendered.reduce((total, segment) => total + segment.durationSec, 0);
+  const segments: TtsResponseSegment[] = rendered.map((segment) => ({
+    kind: segment.kind,
+    audioUrl: segment.audioUrl,
+    audioStoragePath: segment.storagePath,
+    durationSec: roundDuration(segment.durationSec),
+    ...(segment.prompt ? { prompt: segment.prompt } : {})
+  }));
+
+  return {
+    audioUrl: combinedAudioUrl,
+    audioStoragePath,
+    durationSec: roundDuration(totalDurationSec),
+    hash,
+    segments
+  };
+}
+
+async function resolveAudioUrl(
+  file: AudioStorageFile,
+  bucket: AudioStorageBucket,
+  path: string,
+  downloadToken: string,
+  options: { now?: () => Date; signedUrlTtlMs?: number }
+): Promise<string> {
+  const now = options.now?.() ?? new Date();
+  const expires = now.getTime() + (options.signedUrlTtlMs ?? DEFAULT_SIGNED_URL_TTL_MS);
+  const [audioUrl] = await file
+    .getSignedUrl({ action: "read", expires })
+    .catch(() => [buildFirebaseStorageDownloadUrl(bucket, path, downloadToken)] as [string]);
+  return audioUrl;
 }
 
 function buildFirebaseStorageDownloadUrl(
@@ -107,6 +322,19 @@ export function buildModuleAudioStoragePath(storyId: string, moduleId: string): 
   validateStorageId("storyId", storyId);
   validateStorageId("moduleId", moduleId);
   return `audio/${storyId}/${moduleId}.mp3`;
+}
+
+export function buildSegmentStoragePath(
+  storyId: string,
+  moduleId: string,
+  index: number
+): string {
+  validateStorageId("storyId", storyId);
+  validateStorageId("moduleId", moduleId);
+  if (!Number.isInteger(index) || index < 0 || index > 999) {
+    throw new Error(`segment index must be an integer in [0, 999], received ${index}.`);
+  }
+  return `audio/${storyId}/${moduleId}/segment-${String(index).padStart(3, "0")}.mp3`;
 }
 
 export function createRenderInputHash(request: TtsRequest): string {

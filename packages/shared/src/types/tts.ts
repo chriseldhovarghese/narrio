@@ -34,11 +34,22 @@ export interface TtsRequest {
   moduleId: string;
 }
 
+export type TtsResponseSegmentKind = "narration" | "sfx";
+
+export interface TtsResponseSegment {
+  kind: TtsResponseSegmentKind;
+  audioUrl: string;
+  audioStoragePath: string;
+  durationSec: number;
+  prompt?: string;
+}
+
 export interface TtsResponse {
   audioUrl: string;
   audioStoragePath: string;
   durationSec: number;
   hash: string;
+  segments?: TtsResponseSegment[];
   wordTimings?: WordTiming[];
   sentenceTimings?: SentenceTiming[];
 }

@@ -113,11 +113,18 @@ export function useModulePlayback(input: UseModulePlaybackInput): UseModulePlayb
   }, [isPlaying, module.audio, playbackRateState]);
 
   const onLoadedMetadata = useCallback(() => {
+    if (module.audio?.segments?.length) {
+      const manifestDuration = module.audio.durationSec;
+      if (manifestDuration && Number.isFinite(manifestDuration)) {
+        setDuration(manifestDuration);
+        return;
+      }
+    }
     const mediaDuration = audioRef.current?.duration;
     if (mediaDuration && Number.isFinite(mediaDuration)) {
       setDuration(mediaDuration);
     }
-  }, []);
+  }, [module.audio?.durationSec, module.audio?.segments]);
 
   const onTimeUpdate = useCallback(() => {
     setCurrentTime(audioRef.current?.currentTime ?? 0);

@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { TtsRequest } from "@narrio/shared";
 import {
   buildModuleAudioStoragePath,
+  buildSegmentStoragePath,
   createRenderInputHash,
   renderModuleAudio,
+  renderModuleAudioWithSegments,
   type AudioStorageBucket,
   type AudioStorageFile
 } from "./renderModuleAudio.js";
@@ -141,5 +143,92 @@ describe("renderModuleAudio", () => {
 
   it("rejects path separators in identifiers", () => {
     expect(() => buildModuleAudioStoragePath("story/1", "module-1")).toThrow(/path separators/u);
+  });
+});
+
+describe("renderModuleAudioWithSegments", () => {
+  it("renders narration and sfx segments, uploads each, and writes a combined mp3", async () => {
+    const { bucket, saves } = makeBucket();
+    const ttsClient = {
+      synthesize: vi.fn(async (request: TtsRequest) => ({
+        audio: Buffer.from(`tts:${request.ssml}`),
+        durationSec: 4.2,
+        contentType: "audio/mpeg"
+      }))
+    };
+    const sfxClient = {
+      synthesize: vi.fn(async (req: { prompt: string }) => ({
+        audio: Buffer.from(`sfx:${req.prompt}`),
+        durationSec: 2.5,
+        contentType: "audio/mpeg"
+      }))
+    };
+
+    const result = await renderModuleAudioWithSegments(
+      {
+        storyId: "story-1",
+        moduleId: "module-1",
+        voice: { voiceId: "narrator", paceMultiplier: 1 },
+        ssml: "<speak><p>Hello, moon.</p></speak>",
+        segments: [
+          { kind: "narration", ssml: "<speak><p>She stepped inside.</p></speak>" },
+          { kind: "sfx", prompt: "door creaks", durationSec: 2.5 },
+          { kind: "narration", ssml: "<speak><p>The room was empty.</p></speak>" }
+        ]
+      },
+      {
+        client: ttsClient,
+        sfxClient,
+        bucket,
+        now: () => new Date("2026-05-21T00:00:00.000Z")
+      }
+    );
+
+    expect(ttsClient.synthesize).toHaveBeenCalledTimes(2);
+    expect(sfxClient.synthesize).toHaveBeenCalledWith({ prompt: "door creaks", durationSec: 2.5 });
+
+    const segmentPaths = saves.map((entry) => entry.path);
+    expect(segmentPaths).toEqual([
+      buildSegmentStoragePath("story-1", "module-1", 0),
+      buildSegmentStoragePath("story-1", "module-1", 1),
+      buildSegmentStoragePath("story-1", "module-1", 2),
+      buildModuleAudioStoragePath("story-1", "module-1")
+    ]);
+
+    const combinedSave = saves[saves.length - 1];
+    expect(combinedSave?.body.toString("utf8")).toBe(
+      "tts:<speak><p>She stepped inside.</p></speak>sfx:door creakstts:<speak><p>The room was empty.</p></speak>"
+    );
+
+    expect(result.audioStoragePath).toBe(buildModuleAudioStoragePath("story-1", "module-1"));
+    expect(result.durationSec).toBeCloseTo(4.2 + 2.5 + 4.2, 3);
+    expect(result.segments).toHaveLength(3);
+    expect(result.segments?.[0]?.kind).toBe("narration");
+    expect(result.segments?.[1]?.kind).toBe("sfx");
+    expect(result.segments?.[1]?.prompt).toBe("door creaks");
+  });
+
+  it("throws when given no segments", async () => {
+    await expect(
+      renderModuleAudioWithSegments(
+        {
+          storyId: "story-1",
+          moduleId: "module-1",
+          voice: { voiceId: "narrator", paceMultiplier: 1 },
+          ssml: "<speak/>",
+          segments: []
+        },
+        {
+          client: { async synthesize() { throw new Error("should not be called"); } },
+          sfxClient: { async synthesize() { throw new Error("should not be called"); } },
+          bucket: makeBucket().bucket
+        }
+      )
+    ).rejects.toThrow(/at least one segment/);
+  });
+
+  it("rejects path separators in segment storage paths", () => {
+    expect(() => buildSegmentStoragePath("story/1", "module-1", 0)).toThrow(/path separators/u);
+    expect(() => buildSegmentStoragePath("story-1", "module-1", -1)).toThrow(/integer in \[0, 999\]/);
   });
 });
