@@ -11,7 +11,6 @@ import {
   collection,
   limit,
   onSnapshot,
-  orderBy,
   query,
   where,
   type QueryDocumentSnapshot,
@@ -56,7 +55,6 @@ export async function subscribeToLibraryStories(
   const storiesQuery = query(
     collection(firestore, "stories"),
     where("uid", "==", user.uid),
-    orderBy("createdAt", "desc"),
     limit(60)
   );
 
