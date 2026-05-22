@@ -3,6 +3,7 @@
 > **Active focus: backend pipelines first, UI second.**
 > Order: **Phase 0 finishing → Phase 1 Import pipeline → Phase 2 Journey/Card pipeline → Phase 3 Library UI → Phase 4 Journey UI → Phase 5 Module Playback Pipeline (75/25, realtime orb, two-agent illusion)**.
 > Concierge / Dashboard / Sessions UI come after the core data + playback loop is solid.
+> Current checkpoint (2026-05-21): Phase 2 backend is smoke-proven with live Firebase + Gemini TTS, and Phase 3 Library UI is implemented at `/library`. Next focus: Phase 4 Journey UI.
 
 ---
 

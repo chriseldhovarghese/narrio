@@ -1,9 +1,9 @@
-import { NavLink, Route, Routes } from "react-router-dom";
+import { Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { Create } from "./routes/Create.js";
 import { Library } from "./routes/Library.js";
 
 const routes = [
-  { path: "/", label: "Library" },
+  { path: "/library", label: "Library" },
   { path: "/studio", label: "Studio" },
   { path: "/create", label: "Create" },
   { path: "/settings", label: "Settings" }
@@ -30,8 +30,10 @@ export function App() {
       </nav>
 
       <Routes>
-        <Route path="/" element={<Library />} />
+        <Route path="/" element={<Navigate to="/library" replace />} />
+        <Route path="/library" element={<Library />} />
         <Route path="/create" element={<Create />} />
+        <Route path="/stories/:storyId" element={<Placeholder title="Story" />} />
         <Route path="/studio" element={<Placeholder title="Studio" />} />
         <Route path="/settings" element={<Placeholder title="Settings" />} />
       </Routes>
@@ -44,7 +46,7 @@ function Placeholder({ title }: { title: string }) {
     <section className="reader-preview">
       <p className="eyebrow">{title}</p>
       <h1>{title} coming soon</h1>
-      <p>This route is part of the upcoming Phase 1a work.</p>
+      <p>This route is queued for the next UI pipeline.</p>
     </section>
   );
 }

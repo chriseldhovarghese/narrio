@@ -299,6 +299,7 @@ Each pipeline below = one agent. Strict file ownership. Read-only access to shar
 ### 🟩 Pipeline 9 — Library UI (Phase 3)
 **Owner:** `Agent-LibraryUI`
 **Goal:** Netflix-style Library page.
+**Status (2026-05-21):** Implemented in `apps/web` with live Firestore subscription, mock fallback, rows/cards/empty state, new-card glow, and component smoke tests.
 
 #### Files owned
 | File | New? | Purpose |
