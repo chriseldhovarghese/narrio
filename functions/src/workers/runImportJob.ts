@@ -46,6 +46,8 @@ export interface JobStore {
       message?: string;
       error?: { phase: GenerationJobStatus; message: string; recoverable: boolean };
       outputs?: { nmdPath?: string; ssmlPath?: string };
+      finalNmd?: string;
+      ssml?: string;
     }
   ): Promise<void>;
   recordEvent(jobId: string, event: PipelineStatusEvent): Promise<void>;
@@ -187,6 +189,12 @@ export async function runImportJob(options: RunImportJobOptions): Promise<RunImp
     for (const event of result.events) {
       events.push(event);
       await options.jobStore.recordEvent(job.id, event);
+      if (shouldPersistIntermediateStatus(event.status)) {
+        await options.jobStore.updateJobStatus(job.id, {
+          status: event.status,
+          message: event.message
+        });
+      }
     }
 
     const output = options.fileStore.resolveOutputBucket({ bucket: job.source.bucket, uid: job.uid });
@@ -199,7 +207,9 @@ export async function runImportJob(options: RunImportJobOptions): Promise<RunImp
       status: "DONE",
       previousStatus: "COMPILING",
       message: "Import pipeline finished.",
-      outputs: { nmdPath, ssmlPath }
+      outputs: { nmdPath, ssmlPath },
+      finalNmd: result.nmd,
+      ssml: result.compiled.ssml
     });
 
     return {
@@ -241,6 +251,10 @@ export async function runImportJob(options: RunImportJobOptions): Promise<RunImp
       }
     };
   }
+}
+
+function shouldPersistIntermediateStatus(status: GenerationJobStatus): boolean {
+  return status !== "PENDING" && status !== "EXTRACTING" && status !== "DONE" && status !== "FAILED" && status !== "NEEDS_REVIEW";
 }
 
 function buildTrackBJob(

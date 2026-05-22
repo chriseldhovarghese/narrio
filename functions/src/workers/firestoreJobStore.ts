@@ -37,6 +37,8 @@ export function createFirestoreJobStore(options: FirestoreJobStoreOptions): JobS
         };
         if (update.message) payload["statusMessage"] = update.message;
         if (update.outputs) payload["outputs"] = update.outputs;
+        if (update.finalNmd) payload["finalNmd"] = update.finalNmd;
+        if (update.ssml) payload["ssml"] = update.ssml;
         if (update.error) payload["error"] = update.error;
         if (update.status === "DONE") payload["completedAt"] = FieldValue.serverTimestamp();
         if (update.status === "EXTRACTING") payload["startedAt"] = FieldValue.serverTimestamp();

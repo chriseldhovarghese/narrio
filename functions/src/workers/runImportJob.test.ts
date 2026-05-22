@@ -23,6 +23,9 @@ function makeJobStore(initial: ImportJobRecord | null) {
       return current;
     },
     async updateJobStatus(_jobId, update) {
+      if (update.previousStatus && current?.status !== update.previousStatus) {
+        throw new Error(`Expected ${update.previousStatus}, found ${current?.status ?? "<missing>"}.`);
+      }
       updates.push(update);
       if (current) current = { ...current, status: update.status } as ImportJobRecord;
     },
@@ -126,8 +129,10 @@ describe("runImportJob", () => {
     expect(uploads[1]?.body).toContain("<speak");
 
     const statuses = updates.map((u) => u.status);
-    expect(statuses[0]).toBe("EXTRACTING");
-    expect(statuses.at(-1)).toBe("DONE");
+    expect(statuses).toEqual(["EXTRACTING", "ENRICHING", "COMPILING", "DONE"]);
+    expect(updates.at(-1)?.previousStatus).toBe("COMPILING");
+    expect(updates.at(-1)?.finalNmd).toContain("title: The Curious Dragon");
+    expect(updates.at(-1)?.ssml).toContain("<speak");
 
     const eventStatuses = events.map((e) => e.status);
     expect(eventStatuses).toContain("EXTRACTING");

@@ -174,7 +174,7 @@ export async function runJourneyCardPipeline(
   }
 
   let modules = await options.store.listModules(options.storyId);
-  if (modules.length === 0 || modules.some((module) => module.bodyNmd.length > MAX_MODULE_NMD_CHARACTERS)) {
+  if (shouldRecreateModules(story.finalNmd, modules)) {
     modules = await createModulesForStory(story, options);
   }
 
@@ -227,6 +227,22 @@ export async function renderPlaybackWindow(
   };
 }
 
+function shouldRecreateModules(nmd: string, modules: readonly JourneyModuleRecord[]): boolean {
+  if (modules.length === 0) return true;
+  if (modules.some((module) => module.bodyNmd.length > MAX_MODULE_NMD_CHARACTERS)) return true;
+
+  let cursor = 0;
+  for (const module of [...modules].sort((left, right) => left.order - right.order)) {
+    if (module.startNmdIndex !== cursor) return true;
+    if (module.endNmdIndex <= module.startNmdIndex) return true;
+    if (module.endNmdIndex > nmd.length) return true;
+    if (module.bodyNmd !== nmd.slice(module.startNmdIndex, module.endNmdIndex)) return true;
+    cursor = module.endNmdIndex;
+  }
+
+  return cursor !== nmd.length;
+}
+
 async function createModulesForStory(
   story: JourneyStoryRecord,
   options: RunJourneyCardPipelineOptions
@@ -245,10 +261,11 @@ async function createModulesForStory(
   const storyContext = [story.title, story.synopsis].filter(Boolean).join("\n\n");
 
   for (const spec of specs) {
-    const bridges = await writeBridgesForModule({
+    const bridges = await createModuleBridges({
       module: spec,
       previousModuleSummaries: previousSummaries,
-      storyContext
+      storyContext,
+      writeBridges: writeBridgesForModule
     });
     const ssmlScript = formatSsmlForModule({
       moduleNmd: spec.bodyNmd,
@@ -269,6 +286,37 @@ async function createModulesForStory(
   return modules;
 }
 
+async function createModuleBridges(input: {
+  module: ModuleSpec;
+  previousModuleSummaries: string[];
+  storyContext: string;
+  writeBridges: (input: BridgeWriterInput) => Promise<ModuleBridges>;
+}): Promise<ModuleBridges> {
+  try {
+    return await input.writeBridges({
+      module: input.module,
+      previousModuleSummaries: input.previousModuleSummaries,
+      storyContext: input.storyContext
+    });
+  } catch (caught) {
+    console.warn("Bridge writer failed; using deterministic fallback.", {
+      moduleOrder: input.module.order,
+      error: caught instanceof Error ? caught.message : String(caught)
+    });
+    return fallbackModuleBridges(input.module, input.previousModuleSummaries);
+  }
+}
+
+function fallbackModuleBridges(module: ModuleSpec, previousModuleSummaries: readonly string[]): ModuleBridges {
+  const priorSummary = previousModuleSummaries.at(-1);
+  return {
+    intro: priorSummary
+      ? `After ${priorSummary}, ${module.name} carries the story into its next moment.`
+      : `${module.name} opens with a quiet sense that something important is about to change.`,
+    outro: `${module.name} settles, but ${module.summary} keeps pulling the journey forward.`
+  };
+}
+
 async function renderModulesById(
   moduleIds: ReadonlySet<string>,
   modules: readonly JourneyModuleRecord[],
@@ -277,12 +325,10 @@ async function renderModulesById(
   const candidates = modules.filter((module) => moduleIds.has(module.id));
   const rendered: JourneyModuleRecord[] = [];
 
-  await Promise.all(
-    candidates.map(async (module) => {
-      const next = await renderSingleModule(module, options);
-      rendered.push(next);
-    })
-  );
+  for (const module of candidates) {
+    const next = await renderSingleModule(module, options);
+    rendered.push(next);
+  }
 
   return rendered;
 }
