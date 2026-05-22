@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isFirebaseConfigured } from "../services/firebase.js";
 import {
-  mockLibraryStories,
   subscribeToLibraryStories,
   timestampToMillis,
   type LibraryStory
@@ -11,7 +10,6 @@ export interface UseLibraryResult {
   stories: LibraryStory[];
   loading: boolean;
   errorMessage: string | null;
-  usingMockData: boolean;
   newStoryIds: ReadonlySet<string>;
 }
 
@@ -21,7 +19,6 @@ export function useLibrary(): UseLibraryResult {
   const [stories, setStories] = useState<LibraryStory[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [usingMockData, setUsingMockData] = useState(false);
   const [newStoryIds, setNewStoryIds] = useState<Set<string>>(() => new Set());
   const knownStoryIds = useRef<Set<string>>(new Set());
   const glowTimers = useRef<number[]>([]);
@@ -31,16 +28,16 @@ export function useLibrary(): UseLibraryResult {
     let unsubscribe: (() => void) | undefined;
 
     if (!isFirebaseConfigured()) {
-      knownStoryIds.current = new Set(mockLibraryStories.map((story) => story.id));
-      setStories(mockLibraryStories);
+      setStories([]);
       setLoading(false);
-      setUsingMockData(true);
+      setErrorMessage("Firebase is not configured for this environment.");
       return () => {
         active = false;
+        for (const timer of glowTimers.current) window.clearTimeout(timer);
+        glowTimers.current = [];
       };
     }
 
-    setUsingMockData(false);
     setLoading(true);
 
     void subscribeToLibraryStories({
@@ -119,7 +116,6 @@ export function useLibrary(): UseLibraryResult {
     stories: sortedStories,
     loading,
     errorMessage,
-    usingMockData,
     newStoryIds
   };
 }

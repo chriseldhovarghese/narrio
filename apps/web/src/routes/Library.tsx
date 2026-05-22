@@ -8,7 +8,7 @@ import { timestampToMillis, type LibraryStory } from "../services/libraryApi.js"
 import "./library.css";
 
 export function Library() {
-  const { stories, loading, errorMessage, usingMockData, newStoryIds } = useLibrary();
+  const { stories, loading, errorMessage, newStoryIds } = useLibrary();
   const rows = useMemo(() => buildLibraryRows(stories), [stories]);
 
   return (
@@ -19,7 +19,6 @@ export function Library() {
           <h1 id="library-title">Stories</h1>
         </div>
         <div className="library-toolbar__actions">
-          {usingMockData && <span className="library-pill">Local preview</span>}
           <Link to="/create" className="library-primary-action">
             <Plus size={16} aria-hidden="true" />
             New story

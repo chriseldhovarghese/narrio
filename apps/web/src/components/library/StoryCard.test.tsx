@@ -1,15 +1,18 @@
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { mockLibraryStories } from "../../services/libraryApi.js";
+import type { LibraryStory } from "../../services/libraryApi.js";
 import { EmptyState } from "./EmptyState.js";
 import { StoryCard, formatDuration } from "./StoryCard.js";
 import { StoryRow } from "./StoryRow.js";
 
 describe("library components", () => {
   it("renders story cards with the story route and new-story glow", () => {
-    const story = mockLibraryStories[0];
-    if (!story) throw new Error("Expected mock story");
+    const story = fixtureStory({
+      id: "story-lighthouse",
+      title: "The Lighthouse Under the Bed",
+      status: "READY"
+    });
 
     const html = renderToString(
       <MemoryRouter>
@@ -24,8 +27,11 @@ describe("library components", () => {
   });
 
   it("renders rows and the empty state shell", () => {
-    const story = mockLibraryStories[1];
-    if (!story) throw new Error("Expected mock story");
+    const story = fixtureStory({
+      id: "story-orchard",
+      title: "Orchard of Clockwork Bees",
+      status: "READY"
+    });
 
     const rowHtml = renderToString(
       <MemoryRouter>
@@ -40,7 +46,7 @@ describe("library components", () => {
 
     expect(rowHtml).toContain("Ready now");
     expect(rowHtml).toContain(story.title);
-    expect(emptyHtml).toContain("No stories yet");
+    expect(emptyHtml).toContain("No cards available");
     expect(emptyHtml).toContain("/create");
   });
 
@@ -50,3 +56,28 @@ describe("library components", () => {
     expect(formatDuration(3900)).toBe("1 hr 5 min");
   });
 });
+
+function fixtureStory(overrides: Partial<LibraryStory> = {}): LibraryStory {
+  return {
+    id: "story-fixture",
+    uid: "user-fixture",
+    title: "Fixture Story",
+    synopsis: "A concise fixture story used for component rendering.",
+    coverImageUrl: "",
+    coverStoragePath: null,
+    tags: ["bedtime", "mystery"],
+    mood: "bedtime",
+    ageRange: "7-9",
+    status: "READY",
+    source: "create",
+    jobId: "job-fixture",
+    finalNmd: "",
+    estimatedDurationSec: 540,
+    moduleCount: 3,
+    progress: null,
+    lastPlayedAt: null,
+    createdAt: new Date("2026-05-21T12:00:00.000Z"),
+    updatedAt: new Date("2026-05-21T12:00:00.000Z"),
+    ...overrides
+  };
+}

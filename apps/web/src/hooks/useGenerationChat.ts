@@ -28,7 +28,7 @@ const PLACEHOLDER_GREETING: ChatMessageDoc = {
   id: "system-1",
   role: "assistant",
   content:
-    "Welcome. Tell me about the story you'd like to make — a feeling, a hero, a setting. We'll shape it together.",
+    "Welcome. Tell me about the story you'd like to make: a feeling, a hero, a setting. We'll shape it together.",
   createdAt: null
 };
 
@@ -68,27 +68,8 @@ export function useGenerationChat(): UseGenerationChatResult {
       if (!trimmed) return;
 
       if (!firebaseConfigured) {
-        const optimistic: ChatMessageDoc = {
-          id: `local-${Date.now()}`,
-          role: "user",
-          content: trimmed,
-          createdAt: new Date()
-        };
-        setMessages((prev) => [...prev, optimistic]);
-        setStatus("sending");
-        window.setTimeout(() => {
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `local-reply-${Date.now()}`,
-              role: "assistant",
-              content:
-                "(Demo mode — set VITE_FIREBASE_API_KEY to enable real Gemini replies through the relay.)",
-              createdAt: new Date()
-            }
-          ]);
-          setStatus("idle");
-        }, 350);
+        setErrorMessage("Firebase is not configured for this environment.");
+        setStatus("error");
         return;
       }
 

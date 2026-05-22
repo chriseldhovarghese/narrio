@@ -42,7 +42,7 @@ export function ChatPane({ messages, status, onSend }: ChatPaneProps) {
           <article className="chat-message chat-message--assistant chat-message--pending">
             <header className="chat-message__role">Narrio</header>
             <p className="chat-message__body">
-              {status === "creating" ? "Starting a new story…" : "Thinking…"}
+              {status === "creating" ? "Starting a new story..." : "Thinking..."}
             </p>
           </article>
         )}
@@ -56,7 +56,7 @@ export function ChatPane({ messages, status, onSend }: ChatPaneProps) {
           disabled={busy}
         />
         <button type="submit" className="chat-send" disabled={!input.trim() || busy}>
-          {busy ? "Sending…" : "Send"}
+          {busy ? "Sending..." : "Send"}
         </button>
       </form>
     </aside>

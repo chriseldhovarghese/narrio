@@ -37,14 +37,14 @@ export function DocumentPane({
             disabled={!canFinalize || finalizing}
             onClick={onFinalize}
           >
-            {finalizing ? "Finalizing…" : finalized ? "Finalized" : "Finalize"}
+            {finalizing ? "Finalizing..." : finalized ? "Finalized" : "Finalize"}
           </button>
         </div>
         {jobStatus !== "PENDING" && !finalized && (
           <p className="document-pane__status">
             {needsReview
-              ? "Needs review — the structure couldn't be approved after retries."
-              : `Status: ${jobStatus.toLowerCase()}…`}
+              ? "Needs review. The structure could not be approved after retries."
+              : `Status: ${jobStatus.toLowerCase()}...`}
           </p>
         )}
       </header>

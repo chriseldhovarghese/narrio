@@ -83,9 +83,13 @@ export function timestampToMillis(value: TimestampLike | null): number {
 }
 
 function fromStoryDocument(docSnap: QueryDocumentSnapshot): LibraryStory {
-  const data = docSnap.data() as Record<string, unknown>;
+  return storyFromDocumentData(docSnap.id, docSnap.data() as Record<string, unknown>);
+}
+
+export function storyFromDocumentData(id: string, data: Record<string, unknown>): LibraryStory {
+  const estimatedDurationSec = numberValue(data["estimatedDurationSec"] ?? data["estimatedDurationSeconds"]);
   return {
-    id: docSnap.id,
+    id,
     uid: stringValue(data["uid"]),
     title: stringValue(data["title"], "Untitled Story"),
     synopsis: stringValue(data["synopsis"]),
@@ -98,7 +102,7 @@ function fromStoryDocument(docSnap: QueryDocumentSnapshot): LibraryStory {
     source: sourceValue(data["source"]),
     jobId: stringValue(data["jobId"]),
     finalNmd: stringValue(data["finalNmd"]),
-    estimatedDurationSec: numberValue(data["estimatedDurationSec"]),
+    estimatedDurationSec,
     moduleCount: numberValue(data["moduleCount"]),
     progress: progressValue(data["progress"]),
     lastPlayedAt: timestampValue(data["lastPlayedAt"]),
@@ -168,72 +172,3 @@ function hasToDate(value: unknown): value is { toDate: () => Date } {
 function hasSeconds(value: unknown): value is { seconds: number; nanoseconds?: number } {
   return typeof value === "object" && value !== null && typeof (value as { seconds?: unknown }).seconds === "number";
 }
-
-export const mockLibraryStories: LibraryStory[] = [
-  {
-    id: "mock-story-lighthouse",
-    uid: "local-preview",
-    title: "The Lighthouse Under the Bed",
-    synopsis: "A quiet bedtime adventure about a small keeper guiding sleepy ships across a moonlit room.",
-    coverImageUrl:
-      "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 1800'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23242944'/%3E%3Cstop offset='1' stop-color='%23b8a7ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='1200' height='1800' fill='url(%23g)'/%3E%3Ccircle cx='900' cy='360' r='230' fill='%23fff' opacity='.14'/%3E%3Ctext x='600' y='820' text-anchor='middle' font-family='Georgia' font-size='420' fill='%23f5f2ff'%3EL%3C/text%3E%3Ctext x='600' y='1280' text-anchor='middle' font-family='Arial' font-size='74' fill='%23f5f2ff'%3ELighthouse%3C/text%3E%3C/svg%3E",
-    coverStoragePath: null,
-    tags: ["bedtime", "gentle"],
-    mood: "bedtime",
-    ageRange: "5-7",
-    status: "READY",
-    source: "create",
-    jobId: "mock-job-lighthouse",
-    finalNmd: "",
-    estimatedDurationSec: 540,
-    moduleCount: 3,
-    progress: { moduleId: "module-002", positionSec: 112 },
-    lastPlayedAt: new Date(Date.now() - 1000 * 60 * 40),
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24),
-    updatedAt: new Date(Date.now() - 1000 * 60 * 35)
-  },
-  {
-    id: "mock-story-orchard",
-    uid: "local-preview",
-    title: "Orchard of Clockwork Bees",
-    synopsis: "A playful mystery where every golden apple ticks, hums, and remembers a secret.",
-    coverImageUrl:
-      "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 1800'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23263d2f'/%3E%3Cstop offset='1' stop-color='%23f2c94c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='1200' height='1800' fill='url(%23g)'/%3E%3Ccircle cx='250' cy='1360' r='280' fill='%23fff' opacity='.12'/%3E%3Ctext x='600' y='820' text-anchor='middle' font-family='Georgia' font-size='420' fill='%23fff9df'%3EO%3C/text%3E%3Ctext x='600' y='1280' text-anchor='middle' font-family='Arial' font-size='74' fill='%23fff9df'%3EOrchard%3C/text%3E%3C/svg%3E",
-    coverStoragePath: null,
-    tags: ["mystery", "playful"],
-    mood: "playful",
-    ageRange: "7-9",
-    status: "READY",
-    source: "create",
-    jobId: "mock-job-orchard",
-    finalNmd: "",
-    estimatedDurationSec: 780,
-    moduleCount: 5,
-    progress: null,
-    lastPlayedAt: null,
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 8),
-    updatedAt: new Date(Date.now() - 1000 * 60 * 60 * 8)
-  },
-  {
-    id: "mock-story-cinder",
-    uid: "local-preview",
-    title: "Cinder Station",
-    synopsis: "A dramatic railway tale being shaped into its first listenable modules.",
-    coverImageUrl:
-      "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 1800'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23202632'/%3E%3Cstop offset='1' stop-color='%23d14f3f'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='1200' height='1800' fill='url(%23g)'/%3E%3Ccircle cx='940' cy='330' r='260' fill='%23fff' opacity='.1'/%3E%3Ctext x='600' y='820' text-anchor='middle' font-family='Georgia' font-size='420' fill='%23f8f4ee'%3EC%3C/text%3E%3Ctext x='600' y='1280' text-anchor='middle' font-family='Arial' font-size='74' fill='%23f8f4ee'%3ECinder%3C/text%3E%3C/svg%3E",
-    coverStoragePath: null,
-    tags: ["dramatic"],
-    mood: "dramatic",
-    ageRange: "9-12",
-    status: "MODULARIZING",
-    source: "import",
-    jobId: "mock-job-cinder",
-    finalNmd: "",
-    estimatedDurationSec: 0,
-    moduleCount: 0,
-    progress: null,
-    lastPlayedAt: null,
-    createdAt: new Date(Date.now() - 1000 * 60 * 12),
-    updatedAt: new Date(Date.now() - 1000 * 60 * 3)
-  }
-];

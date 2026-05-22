@@ -2,15 +2,18 @@ import { initializeApp, type FirebaseApp } from "firebase/app";
 import { getAuth, signInAnonymously, type Auth, type User } from "firebase/auth";
 import { getFirestore, type Firestore } from "firebase/firestore";
 import { getFunctions, type Functions } from "firebase/functions";
+import { getStorage, type FirebaseStorage } from "firebase/storage";
 
 export interface NarrioFirebaseHandles {
   app: FirebaseApp;
   auth: Auth;
   firestore: Firestore;
   functions: Functions;
+  storage: FirebaseStorage;
 }
 
 let cached: NarrioFirebaseHandles | null = null;
+let pendingAnonymousUser: Promise<User> | null = null;
 
 export function isFirebaseConfigured(): boolean {
   return Boolean(import.meta.env.VITE_FIREBASE_API_KEY);
@@ -37,16 +40,18 @@ export function getFirebase(): NarrioFirebaseHandles {
   const auth = getAuth(app);
   const firestore = getFirestore(app);
   const functions = getFunctions(app, import.meta.env.VITE_FIREBASE_FUNCTIONS_REGION ?? "us-central1");
+  const storage = getStorage(app);
 
-  cached = { app, auth, firestore, functions };
+  cached = { app, auth, firestore, functions, storage };
   return cached;
 }
 
 export async function ensureAnonymousUser(): Promise<User> {
   const { auth } = getFirebase();
   if (auth.currentUser) return auth.currentUser;
+  if (pendingAnonymousUser) return pendingAnonymousUser;
 
-  return new Promise((resolve, reject) => {
+  const userPromise = new Promise<User>((resolve, reject) => {
     const unsubscribe = auth.onAuthStateChanged((user) => {
       if (user) {
         unsubscribe();
@@ -57,5 +62,10 @@ export async function ensureAnonymousUser(): Promise<User> {
       unsubscribe();
       reject(error instanceof Error ? error : new Error(String(error)));
     });
+  }).finally(() => {
+    pendingAnonymousUser = null;
   });
+  pendingAnonymousUser = userPromise;
+
+  return userPromise;
 }

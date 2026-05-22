@@ -20,9 +20,9 @@ export function Create() {
         </p>
         <ModeSwitcher mode={mode} onChange={setMode} />
         {!chat.firebaseConfigured && mode === "generate" && (
-          <p className="create-banner">
-            Demo mode — set <code>VITE_FIREBASE_API_KEY</code> (and friends) in
-            <code> apps/web/.env</code> to enable real Gemini conversations.
+          <p className="create-banner create-banner--error">
+            Firebase is not configured. Set <code>VITE_FIREBASE_API_KEY</code> and the
+            matching Firebase variables to enable real Gemini conversations.
           </p>
         )}
         {chat.errorMessage && <p className="create-banner create-banner--error">{chat.errorMessage}</p>}
