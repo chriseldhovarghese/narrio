@@ -103,12 +103,14 @@ export async function createDefaultCoverArt(
     }
   });
 
-  const imageUrl = await resolveCoverUrl(file, options.now?.() ?? new Date());
+  const imageUrl = await resolveCoverUrl(file, options.now?.() ?? new Date()).catch(() =>
+    svgToDataUri(rendered.svg)
+  );
   return {
     imageUrl,
     storagePath: rendered.storagePath,
     generator: "default-gradient",
-    inline: false
+    inline: imageUrl.startsWith("data:")
   };
 }
 

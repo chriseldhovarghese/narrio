@@ -44,6 +44,30 @@ function makeBucket() {
   return { bucket, saves, signedUrlCalls };
 }
 
+function makeBucketWithSignedUrlFailure() {
+  const saves: Array<{
+    path: string;
+    body: Buffer;
+    options: Parameters<AudioStorageFile["save"]>[1];
+  }> = [];
+
+  const bucket: AudioStorageBucket = {
+    name: "narrio-test.appspot.com",
+    file(path) {
+      return {
+        async save(body, options) {
+          saves.push({ path, body, options });
+        },
+        async getSignedUrl() {
+          throw new Error("signBlob denied");
+        }
+      };
+    }
+  };
+
+  return { bucket, saves };
+}
+
 describe("renderModuleAudio", () => {
   it("uploads synthesized audio to the module MP3 storage path", async () => {
     const { bucket, saves, signedUrlCalls } = makeBucket();
@@ -97,6 +121,22 @@ describe("renderModuleAudio", () => {
     });
 
     expect(first.hash).toBe(second.hash);
+  });
+
+  it("falls back to a Firebase download URL when signed URL creation fails", async () => {
+    const { bucket, saves } = makeBucketWithSignedUrlFailure();
+    const result = await renderModuleAudio(request, {
+      client: {
+        async synthesize() {
+          return { audio: Buffer.from("mp3-bytes"), durationSec: 1 };
+        }
+      },
+      bucket
+    });
+
+    expect(saves).toHaveLength(1);
+    expect(saves[0]?.options.metadata.metadata.firebaseStorageDownloadTokens).toBeTruthy();
+    expect(result.audioUrl).toMatch(/^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/narrio-test\.appspot\.com\/o\/audio%2Fstory-1%2Fmodule-1\.mp3\?alt=media&token=/u);
   });
 
   it("rejects path separators in identifiers", () => {

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { getStorage } from "firebase-admin/storage";
 import type { TtsRequest, TtsResponse, WordTiming, SentenceTiming, VoiceParams } from "@narrio/shared";
 
@@ -22,6 +22,7 @@ export interface RenderModuleAudioOptions {
 }
 
 export interface AudioStorageBucket {
+  name?: string;
   file(path: string): AudioStorageFile;
 }
 
@@ -61,6 +62,7 @@ export async function renderModuleAudio(
   const bucket = options.bucket ?? getStorage().bucket();
   const file = bucket.file(audioStoragePath);
   const hash = createRenderInputHash(request);
+  const downloadToken = randomUUID();
 
   await file.save(synthesis.audio, {
     contentType: synthesis.contentType ?? DEFAULT_AUDIO_CONTENT_TYPE,
@@ -70,14 +72,17 @@ export async function renderModuleAudio(
       metadata: {
         storyId: request.storyId,
         moduleId: request.moduleId,
-        hash
+        hash,
+        firebaseStorageDownloadTokens: downloadToken
       }
     }
   });
 
   const now = options.now?.() ?? new Date();
   const expires = now.getTime() + (options.signedUrlTtlMs ?? DEFAULT_SIGNED_URL_TTL_MS);
-  const [audioUrl] = await file.getSignedUrl({ action: "read", expires });
+  const [audioUrl] = await file
+    .getSignedUrl({ action: "read", expires })
+    .catch(() => [buildFirebaseStorageDownloadUrl(bucket, audioStoragePath, downloadToken)] as [string]);
 
   return {
     audioUrl,
@@ -87,6 +92,15 @@ export async function renderModuleAudio(
     ...(synthesis.wordTimings ? { wordTimings: synthesis.wordTimings } : {}),
     ...(synthesis.sentenceTimings ? { sentenceTimings: synthesis.sentenceTimings } : {})
   };
+}
+
+function buildFirebaseStorageDownloadUrl(
+  bucket: AudioStorageBucket,
+  path: string,
+  token: string
+): string {
+  if (!bucket.name) return `gs://unknown/${path}`;
+  return `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket.name)}/o/${encodeURIComponent(path)}?alt=media&token=${encodeURIComponent(token)}`;
 }
 
 export function buildModuleAudioStoragePath(storyId: string, moduleId: string): string {

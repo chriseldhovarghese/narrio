@@ -31,4 +31,36 @@ describe("createDefaultCoverArt", () => {
     expect(result.storagePath).toBe("covers/user-1/story-1.svg");
     expect(result.imageUrl).toMatch(/^data:image\/svg\+xml;base64,/u);
   });
+
+  it("falls back to inline cover art when signed URL creation fails", async () => {
+    const saved: string[] = [];
+    const result = await createDefaultCoverArt(
+      {
+        storyId: "story-1",
+        uid: "user-1",
+        title: "A Baking Robot",
+        mood: "warm"
+      },
+      {
+        bucket: {
+          file() {
+            return {
+              async save(body: string) {
+                saved.push(body);
+              },
+              async getSignedUrl() {
+                throw new Error("signBlob denied");
+              }
+            };
+          }
+        }
+      }
+    );
+
+    expect(saved).toHaveLength(1);
+    expect(result.generator).toBe("default-gradient");
+    expect(result.inline).toBe(true);
+    expect(result.storagePath).toBe("covers/user-1/story-1.svg");
+    expect(result.imageUrl).toMatch(/^data:image\/svg\+xml;base64,/u);
+  });
 });
