@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { rmSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, rmSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execSync } from "node:child_process";
@@ -74,6 +74,13 @@ const deployPkg = {
   }
 };
 writeFileSync(resolve(distDir, "package.json"), JSON.stringify(deployPkg, null, 2));
+
+for (const envFileName of [".env", ".env.local"]) {
+  const source = resolve(__dirname, envFileName);
+  if (existsSync(source)) {
+    copyFileSync(source, resolve(distDir, envFileName));
+  }
+}
 
 console.log("→ installing runtime dependencies in dist/...");
 execSync("npm install --omit=dev --no-audit --no-fund --loglevel=error", {

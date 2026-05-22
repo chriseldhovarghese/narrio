@@ -5,6 +5,9 @@ export const onStoryUpload = onObjectFinalized({ bucket: process.env.FIREBASE_ST
   const object = event.data;
   const name = object.name ?? "";
   const contentType = object.contentType ?? "";
+  if (object.metadata?.["source"] === "narrio-web") {
+    return;
+  }
 
   if (!isPdfUpload(name, contentType)) {
     return;

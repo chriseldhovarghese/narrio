@@ -37,6 +37,13 @@ describe("directiveMap", () => {
     expect(result.state.prosody).toMatchObject({ rate: "88%", volume: "soft" });
   });
 
+  it("maps ElevenLabs-style expression tags to safe SSML prosody", () => {
+    const directive = parseDirectiveToken("[sighs]");
+    expect(directive).toBeDefined();
+    const result = applyBracketDirective(directive!, { prosody: {} });
+    expect(result.state.prosody).toMatchObject({ rate: "90%", volume: "soft" });
+  });
+
   it("escapes rendered text and attributes", () => {
     expect(renderTextWithState('A < B & "quoted"', { voice: 'A "Voice"', prosody: {} })).toBe(
       '<voice name="A &quot;Voice&quot;">A &lt; B &amp; "quoted"</voice>'

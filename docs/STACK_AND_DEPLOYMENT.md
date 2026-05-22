@@ -34,7 +34,7 @@ Deliberately **not** included:
 |---|---|
 | `services/relay` | Node 20, `ws`, `dotenv`, `openai` SDK (embeddings + Realtime helpers), Vertex AI REST client for agents |
 | `functions/` | Firebase Functions v2 on Node 20, `firebase-admin`, `firebase-functions`, `openai`, `epub2` |
-| TTS | `@elevenlabs/elevenlabs-js` v1 (primary streaming WS) and OpenAI `audio.speech.create` (fallback streaming) |
+| TTS | ElevenLabs HTTP API (`text-to-speech` / `text-to-dialogue`) only; generation fails if ElevenLabs config is missing |
 | Agent backend | Vertex AI Gemini via REST (Structurer / Validator / Enricher) |
 | Parsing | `epub2`, `htmlparser2`, `chardet` |
 | Sentence segmentation | `Intl.Segmenter` (built-in, no library) |
@@ -64,9 +64,13 @@ Single `.env.example` at the repo root documents every key. Per-service `.env` f
 
 ```ini
 # ───────────────────────── Provider keys ─────────────────────────
-OPENAI_API_KEY=                       # Realtime + embeddings + TTS fallback
+OPENAI_API_KEY=                       # Realtime + embeddings
 ELEVENLABS_API_KEY=                   # Primary TTS provider
 ELEVENLABS_VOICE_ID_DEFAULT=          # The default narrator voice id
+ELEVENLABS_MODEL_ID=eleven_v3         # TTS model
+ELEVENLABS_OUTPUT_FORMAT=mp3_44100_128
+ELEVENLABS_TTS_MODE=auto              # auto | speech | dialogue
+ELEVENLABS_VOICE_MAP_JSON=            # Optional JSON: {"Ember":"voice_id"}
 
 # ───────────────────────── Firebase (web) ────────────────────────
 VITE_FIREBASE_API_KEY=
@@ -201,7 +205,7 @@ Key relay metrics we log per session (we look at these every week):
 - TTS time-to-first-audio
 - Interruption end-to-end latency (child stops speaking → first response audio)
 - Realtime API connection establishment time
-- Number of fallback events (ElevenLabs → OpenAI)
+- ElevenLabs render error rate and provider latency
 
 We do **not** log audio. Ever. Children's voices are never persisted beyond the Realtime API's session.
 

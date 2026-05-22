@@ -12,7 +12,7 @@ import {
   type VoiceParams
 } from "@narrio/shared";
 import {
-  createGeminiTtsClient,
+  createElevenLabsTtsClient,
   formatTtsSsml,
   modularizeNmd,
   writeModuleBridges,
@@ -27,6 +27,8 @@ import {
   selectInitialRenderModules,
   selectPlaybackTriggeredRenderModules
 } from "./slidingWindow.js";
+
+const TTS_RUNTIME_PROVIDER = "elevenlabs";
 
 export interface JourneyStoryRecord {
   id: string;
@@ -310,7 +312,7 @@ async function renderSingleModule(
     };
     const response = options.renderAudio
       ? await options.renderAudio(request)
-      : await renderModuleAudio(request, { client: createGeminiTtsClient() });
+      : await renderModuleAudio(request, { client: createRuntimeTtsClient() });
     const audio = buildModuleAudio(response, options.now?.() ?? new Date());
     await options.store.updateModule(options.storyId, module.id, {
       status: "READY",
@@ -326,6 +328,13 @@ async function renderSingleModule(
     });
     return { ...module, status: "STALE", errorMessage: message };
   }
+}
+
+function createRuntimeTtsClient() {
+  if (TTS_RUNTIME_PROVIDER !== "elevenlabs") {
+    throw new Error(`Unsupported TTS runtime provider: ${TTS_RUNTIME_PROVIDER}`);
+  }
+  return createElevenLabsTtsClient();
 }
 
 function buildModuleRecord(

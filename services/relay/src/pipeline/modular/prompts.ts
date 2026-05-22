@@ -31,6 +31,8 @@ export function buildModularizerPrompt(input: ModularizerPromptInput): string {
     `- Target about ${input.targetDurationSec} seconds per module.`,
     `- Keep estimated module duration between ${input.minDurationSec} and ${input.maxDurationSec} seconds when the source length allows it.`,
     "- Prefer chapter, scene, beat, or paragraph boundaries.",
+    "- Prefer boundaries after a meaningful value shift, reveal, choice, or question that gives the next module momentum.",
+    "- Do not split in the middle of a speaker turn or immediately after a setup line that needs its payoff.",
     '- Names must be unique and evocative, not generic labels like "Chapter 3 Part 2".',
     "- Summaries should be concise and useful for a playback timeline.",
     "",

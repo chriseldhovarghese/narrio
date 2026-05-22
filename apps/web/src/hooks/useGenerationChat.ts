@@ -8,6 +8,7 @@ import {
   type ChatMessageDoc
 } from "../services/generationApi.js";
 import { isFirebaseConfigured } from "../services/firebase.js";
+import { uploadImportFile, type UploadImportResult } from "../services/importApi.js";
 
 export type ChatStatus = "idle" | "creating" | "sending" | "finalizing" | "error";
 export type JobStatus = "PENDING" | "STRUCTURING" | "VALIDATING" | "ENRICHING" | "COMPILING" | "DONE" | "NEEDS_REVIEW" | "FAILED";
@@ -22,6 +23,7 @@ export interface UseGenerationChatResult {
   firebaseConfigured: boolean;
   sendMessage: (text: string) => Promise<void>;
   finalize: () => Promise<void>;
+  importFile: (file: File) => Promise<UploadImportResult>;
 }
 
 const PLACEHOLDER_GREETING: ChatMessageDoc = {
@@ -109,6 +111,19 @@ export function useGenerationChat(): UseGenerationChatResult {
     }
   }, [firebaseConfigured, jobId]);
 
+  const importFile = useCallback(
+    async (file: File): Promise<UploadImportResult> => {
+      if (!firebaseConfigured) {
+        setErrorMessage("Firebase is not configured for this environment.");
+        setStatus("error");
+        throw new Error("Firebase is not configured for this environment.");
+      }
+      setErrorMessage(null);
+      return uploadImportFile(file);
+    },
+    [firebaseConfigured]
+  );
+
   return {
     jobId,
     messages,
@@ -118,6 +133,7 @@ export function useGenerationChat(): UseGenerationChatResult {
     errorMessage,
     firebaseConfigured,
     sendMessage,
-    finalize
+    finalize,
+    importFile
   };
 }

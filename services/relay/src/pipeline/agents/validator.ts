@@ -49,6 +49,10 @@ Check ALL of the following:
 4. Word count: within ±30% of targetWordCount if provided.
 5. Content safety: no violence beyond mild storybook conflict; no profanity; no inappropriate themes.
 6. Meta-commentary leaks: no leftover phrases like "Here is your story:" or "Sure! Here's...".
+7. Storycraft: protagonist has a clear want, obstacle, stakes, and an emotionally legible change.
+8. Causality: key beats follow from character decisions or prior events; avoid disconnected incidents.
+9. Scene movement: major scenes or paragraphs should contain a value shift, reveal, choice, or complication.
+10. Voice quality: no generic AI filler, moralizing lectures, repeated cozy cliches, or empty summaries masquerading as scenes.
 
 Decision rules:
 - "approve" — everything checks out.

@@ -164,7 +164,13 @@ export function parseEnricherResponse(raw: string): ParsedEnricherResponse | nul
 }
 
 export function buildEnricherPrompt(input: EnricherInput, promptTemplate: string, retryReason = ""): string {
-  return promptTemplate
+  const hydratedTemplate = promptTemplate.includes("{{narrationFormattingSkill}}")
+    ? promptTemplate.replaceAll("{{narrationFormattingSkill}}", defaultNarrationFormattingSkillPrompt)
+    : promptTemplate.includes("Narration Formatting Skill")
+      ? promptTemplate
+    : `${promptTemplate}\n\n${defaultNarrationFormattingSkillPrompt}`;
+
+  return hydratedTemplate
     .replaceAll("{{chapterContext}}", JSON.stringify(input.chapterContext, null, 2))
     .replaceAll("{{charactersJson}}", JSON.stringify(input.characters, null, 2))
     .replaceAll("{{previousChunkTail}}", input.previousChunkTail ?? "(none)")
@@ -174,14 +180,25 @@ export function buildEnricherPrompt(input: EnricherInput, promptTemplate: string
 }
 
 export async function loadEnricherPromptTemplate(): Promise<string> {
+  const narrationFormattingSkill = await loadNarrationFormattingSkillPrompt();
+
   try {
-    return await readFile(new URL("./enricher.prompt.md", import.meta.url), "utf8");
+    const promptTemplate = await readFile(new URL("./enricher.prompt.md", import.meta.url), "utf8");
+    return promptTemplate.replaceAll("{{narrationFormattingSkill}}", narrationFormattingSkill);
   } catch {
-    return defaultEnricherPromptTemplate;
+    return defaultRuntimeEnricherPromptTemplate;
   }
 }
 
-export const defaultEnricherPromptTemplate = `You are Narrio's Enricher agent.
+export async function loadNarrationFormattingSkillPrompt(): Promise<string> {
+  try {
+    return await readFile(new URL("./narration-formatting.skill.md", import.meta.url), "utf8");
+  } catch {
+    return defaultNarrationFormattingSkillPrompt;
+  }
+}
+
+const legacyDefaultEnricherPromptTemplate = `You are Narrio's Enricher agent.
 
 Task:
 Add sparse Narrio Markdown inline directives to the provided prose chunk. Do not rewrite, remove, reorder, paraphrase, or correct the prose. The prose must be byte-for-byte identical after all Narrio directives are stripped.
@@ -225,6 +242,146 @@ Clean prose chunk:
 {{chunkText}}
 
 {{retryInstruction}}`;
+
+export const defaultRuntimeEnricherPromptTemplate = `You are Narrio's Enricher agent.
+
+Task:
+Add sparse Narrio Markdown inline directives to the provided prose chunk. Do not rewrite, remove, reorder, paraphrase, or correct the prose. The prose must be byte-for-byte identical after all Narrio directives are stripped.
+
+You are the pipeline's narration formatter. The downstream audio renderer is ElevenLabs-first, so speaker changes and expression must be formatted in a way that can become Text to Dialogue turns or Eleven v3 audio tags.
+
+{{narrationFormattingSkill}}
+
+Allowed directives:
+- [emotion: curious]
+- [whispering]
+- [whispers]
+- [laughing]
+- [laughs]
+- [sighs]
+- [exhales]
+- [gasps]
+- [excited]
+- [curious]
+- [nervous]
+- [thoughtful]
+- [surprised]
+- [mischievously]
+- [cautiously]
+- [warmly]
+- [softly]
+- [giggling]
+- [footsteps]
+- [door-creaks]
+- [wind-rustling]
+- [leaves-rustling]
+- [soft-chime]
+- [coin-clinks]
+- [distant-thunder]
+- [page-turns]
+- [heartbeat]
+- [pace: 0.95] through [pace: 1.1]
+- [pitch: -2st] or [pitch: +2st]
+- [character: name]
+- [pause: short], [pause: medium], [pause: long], or [pause: 500ms]
+- [soundscape: rain]
+- Sentence boundary marker: U+23B5
+
+Rules:
+- Return only JSON.
+- JSON shape: {"enrichedNmd":"...","characterMentions":["..."]}
+- Keep average directive density between 0.35 and 1.0 directives per sentence when the scene has action, dialogue, or atmosphere.
+- Prefer no more than one directive per sentence.
+- Never add directives to more than two consecutive sentences unless the speaker changes.
+- Place directives beside existing text without changing the text.
+- Do not add spaces for directives. Example: use [emotion: curious]Ember, not [emotion: curious] Ember.
+- If placing a directive between two existing words, keep only the original prose spacing.
+- Mention only characters that appear in the chunk.
+- Unknown directives are not useful; do not invent new directive names.
+- Do not use bracketed tags for visible actions or non-audio stage directions.
+- Use event tags for audible physical texture only: steps, doors, wind, leaves, chimes, coins, thunder, pages, heartbeat.
+- Do not over-explain delivery; the audio text should remain compact because generation is billed by character.
+
+Chapter context:
+{{chapterContext}}
+
+Known characters:
+{{charactersJson}}
+
+Previous chunk tail:
+{{previousChunkTail}}
+
+Age range:
+{{ageRange}}
+
+Clean prose chunk:
+{{chunkText}}
+
+{{retryInstruction}}`;
+
+export { defaultRuntimeEnricherPromptTemplate as defaultEnricherPromptTemplate };
+
+export const defaultNarrationFormattingSkillPrompt = `# Narration Formatting Skill
+
+Purpose: format already-written prose for ElevenLabs-first narration without changing the prose.
+
+Use this skill when adding narration directives to NMD chunks.
+
+## Core Contract
+
+- Preserve the exact prose. After stripping directives, the chunk must match the input byte-for-byte.
+- Add only sparse performance information. Prefer one strong cue over several weak cues.
+- Use directives only when they improve delivery, clarify a speaker change, or create a natural listening pause.
+- Keep API cost down. Audio tags count as input characters, so do not repeat context, stage directions, or redundant emotion tags.
+
+## Character And Voice Changes
+
+- Use [character: exactName] immediately before speech or prose that should move to a known character voice.
+- Use the exact character name from Known characters; do not invent aliases.
+- Do not tag every sentence by the same speaker. Tag on the first line of a turn, then tag again only when speaker changes.
+- If no listed character is clearly speaking, keep narrator/default voice.
+- Do not use [character: ...] for a character who is only mentioned, seen, remembered, or described.
+
+## ElevenLabs V3 Expression Tags
+
+Allowed bare expression tags:
+- [whispers], [whispering]
+- [laughs], [laughing], [giggling]
+- [sighs], [exhales], [gasps]
+- [curious], [curiously]
+- [excited], [excitedly]
+- [nervous], [thoughtful], [surprised]
+- [mischievously], [cautiously], [warmly], [softly]
+- [footsteps], [door-creaks], [wind-rustling], [leaves-rustling]
+- [soft-chime], [coin-clinks], [distant-thunder], [page-turns], [heartbeat]
+
+Use tags like ElevenLabs v3 expects: natural-language audio tags in square brackets placed immediately before or just after the line segment they affect.
+
+Good:
+[character: Maya][whispers]"The key is singing," Maya said.
+
+Bad:
+[character: Maya][whispers][nervous][softly]"The key is singing," Maya said.
+
+## Pauses And Pacing
+
+- Prefer punctuation already in the prose. Add [pause: 500ms] only for a deliberate beat.
+- Use [pause: short], [pause: medium], [pause: long], or [pause: 500ms].
+- Use [pace: 0.95] or [pace: 1.05] sparingly for a scene-level shift. Do not use pace for every line.
+- Avoid [pitch: ...] unless the prose strongly calls for it.
+
+## Storycraft Awareness
+
+- Tag the emotional turn of a scene, not every emotion.
+- Strong places for cues: the first line after danger appears, a confession, a reveal, a choice, a moment of relief, or a comic button.
+- Weak places for cues: neutral exposition, repeated action beats, obvious dialogue tags like "she whispered" where the prose already says the delivery.
+- Never put non-auditory actions inside brackets. Avoid tags such as [standing], [smiling], [looking around], [music].
+- Add 1-3 subtle foley/environment tags per chunk when the prose clearly implies audible action or atmosphere.
+
+## Output
+
+Return strict JSON only:
+{"enrichedNmd":"...","characterMentions":["..."]}`;
 
 function extractJsonObject(raw: string): string | null {
   const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)\s*```/u);

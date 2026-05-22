@@ -6,9 +6,18 @@ interface StoryRowProps {
   title: string;
   stories: LibraryStory[];
   newStoryIds: ReadonlySet<string>;
+  deletingStoryId?: string | null;
+  onDeleteStory?: (story: LibraryStory) => Promise<void>;
 }
 
-export function StoryRow({ id, title, stories, newStoryIds }: StoryRowProps) {
+export function StoryRow({
+  id,
+  title,
+  stories,
+  newStoryIds,
+  deletingStoryId,
+  onDeleteStory
+}: StoryRowProps) {
   if (stories.length === 0) return null;
 
   return (
@@ -20,7 +29,12 @@ export function StoryRow({ id, title, stories, newStoryIds }: StoryRowProps) {
       <div className="library-row__scroller" role="list">
         {stories.map((story) => (
           <div className="library-row__item" role="listitem" key={story.id}>
-            <StoryCard story={story} highlightNew={newStoryIds.has(story.id)} />
+            <StoryCard
+              story={story}
+              highlightNew={newStoryIds.has(story.id)}
+              deleting={deletingStoryId === story.id}
+              {...(onDeleteStory ? { onDelete: onDeleteStory } : {})}
+            />
           </div>
         ))}
       </div>

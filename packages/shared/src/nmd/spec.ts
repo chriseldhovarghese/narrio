@@ -22,8 +22,33 @@ export const NMD_CHAPTER_METADATA_FIELDS = [
 
 export const NMD_EXPRESSION_TAGS = [
   "whispering",
+  "whispers",
   "laughing",
-  "excited"
+  "laughs",
+  "sighs",
+  "exhales",
+  "gasps",
+  "excited",
+  "excitedly",
+  "curious",
+  "curiously",
+  "nervous",
+  "thoughtful",
+  "surprised",
+  "mischievously",
+  "cautiously",
+  "warmly",
+  "softly",
+  "giggling",
+  "footsteps",
+  "door-creaks",
+  "wind-rustling",
+  "leaves-rustling",
+  "soft-chime",
+  "coin-clinks",
+  "distant-thunder",
+  "page-turns",
+  "heartbeat"
 ] as const;
 
 export const NMD_MOODS = [

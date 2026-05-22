@@ -1,38 +1,63 @@
 import { ref, uploadBytes } from "firebase/storage";
 import { ensureAnonymousUser, getFirebase } from "./firebase.js";
+import { createGenerationJob } from "./generationApi.js";
 
 export interface UploadImportResult {
   fileName: string;
   storagePath: string;
+  jobId: string;
+  kind: "pdf" | "epub" | "txt";
 }
 
-export async function uploadImportPdf(file: File): Promise<UploadImportResult> {
-  if (!isPdf(file)) {
-    throw new Error("Only PDF import is wired in this build.");
-  }
-
+export async function uploadImportFile(file: File): Promise<UploadImportResult> {
   const user = await ensureAnonymousUser();
   const { storage } = getFirebase();
-  const fileName = sanitizeFileName(file.name || "import.pdf");
+  const fileName = sanitizeFileName(file.name || "import");
+  const kind = inferImportKind(file);
+  const contentType = file.type || contentTypeForKind(kind);
   const storagePath = `users/${user.uid}/imports/${Date.now()}-${fileName}`;
   const objectRef = ref(storage, storagePath);
 
   await uploadBytes(objectRef, file, {
-    contentType: file.type || "application/pdf",
+    contentType,
     customMetadata: {
       uid: user.uid,
       source: "narrio-web"
     }
   });
 
+  const job = await createGenerationJob({
+    track: "import",
+    source: {
+      kind,
+      bucket: storage.app.options.storageBucket ?? "",
+      storagePath,
+      contentType
+    },
+    fileName
+  });
+
   return {
     fileName,
-    storagePath
+    storagePath,
+    jobId: job.jobId,
+    kind
   };
 }
 
-function isPdf(file: File): boolean {
-  return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+export const uploadImportPdf = uploadImportFile;
+
+function inferImportKind(file: File): "pdf" | "epub" | "txt" {
+  const name = file.name.toLowerCase();
+  if (file.type === "application/pdf" || name.endsWith(".pdf")) return "pdf";
+  if (file.type === "application/epub+zip" || name.endsWith(".epub")) return "epub";
+  return "txt";
+}
+
+function contentTypeForKind(kind: "pdf" | "epub" | "txt"): string {
+  if (kind === "pdf") return "application/pdf";
+  if (kind === "epub") return "application/epub+zip";
+  return "text/plain; charset=utf-8";
 }
 
 function sanitizeFileName(fileName: string): string {

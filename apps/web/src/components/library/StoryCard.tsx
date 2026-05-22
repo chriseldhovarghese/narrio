@@ -1,4 +1,5 @@
-import { Clock3, Layers3, Play, Sparkles } from "lucide-react";
+import { Clock3, Layers3, Play, Sparkles, Trash2, X } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { timestampToDate, type LibraryStory } from "../../services/libraryApi.js";
 import { NewCardGlow } from "./NewCardGlow.js";
@@ -6,6 +7,8 @@ import { NewCardGlow } from "./NewCardGlow.js";
 interface StoryCardProps {
   story: LibraryStory;
   highlightNew?: boolean;
+  deleting?: boolean;
+  onDelete?: (story: LibraryStory) => Promise<void>;
 }
 
 const STATUS_LABELS: Record<LibraryStory["status"], string> = {
@@ -16,12 +19,14 @@ const STATUS_LABELS: Record<LibraryStory["status"], string> = {
   ARCHIVED: "Archived"
 };
 
-export function StoryCard({ story, highlightNew = false }: StoryCardProps) {
+export function StoryCard({ story, highlightNew = false, deleting = false, onDelete }: StoryCardProps) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const progressPercent = getProgressPercent(story);
   const createdAt = timestampToDate(story.createdAt);
 
   return (
-    <Link className="story-card" to={`/stories/${story.id}`} aria-label={`Open ${story.title}`}>
+    <article className="story-card-wrap">
+      <Link className="story-card" to={`/stories/${story.id}`} aria-label={`Open ${story.title}`}>
       {highlightNew && <NewCardGlow />}
       <div className="story-card__cover" aria-hidden="true">
         {story.coverImageUrl ? (
@@ -74,7 +79,47 @@ export function StoryCard({ story, highlightNew = false }: StoryCardProps) {
         )}
         <span className="story-card__date">{createdAt ? formatRelativeDate(createdAt) : "Recently added"}</span>
       </div>
-    </Link>
+      </Link>
+      {onDelete && (
+        <div className={confirmingDelete ? "story-delete story-delete--confirm" : "story-delete"}>
+          {confirmingDelete ? (
+            <>
+              <button
+                type="button"
+                className="story-delete__cancel"
+                disabled={deleting}
+                onClick={() => setConfirmingDelete(false)}
+                aria-label={`Cancel deleting ${story.title}`}
+                title="Cancel"
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="story-delete__confirm"
+                disabled={deleting}
+                onClick={() => {
+                  void onDelete(story).finally(() => setConfirmingDelete(false));
+                }}
+              >
+                {deleting ? "Deleting" : "Delete"}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="story-delete__trigger"
+              disabled={deleting}
+              onClick={() => setConfirmingDelete(true)}
+              aria-label={`Delete ${story.title}`}
+              title="Delete"
+            >
+              <Trash2 size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+    </article>
   );
 }
 

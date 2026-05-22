@@ -1,15 +1,29 @@
 import { Headphones, Plus, RefreshCw } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { EmptyState } from "../components/library/EmptyState.js";
 import { StoryRow } from "../components/library/StoryRow.js";
 import { useLibrary } from "../hooks/useLibrary.js";
-import { timestampToMillis, type LibraryStory } from "../services/libraryApi.js";
+import { deleteLibraryStory, timestampToMillis, type LibraryStory } from "../services/libraryApi.js";
 import "./library.css";
 
 export function Library() {
   const { stories, loading, errorMessage, newStoryIds } = useLibrary();
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletingStoryId, setDeletingStoryId] = useState<string | null>(null);
   const rows = useMemo(() => buildLibraryRows(stories), [stories]);
+
+  async function handleDeleteStory(story: LibraryStory) {
+    setDeleteError(null);
+    setDeletingStoryId(story.id);
+    try {
+      await deleteLibraryStory(story.id);
+    } catch (caught) {
+      setDeleteError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setDeletingStoryId(null);
+    }
+  }
 
   return (
     <section className="library-shell" aria-labelledby="library-title">
@@ -26,10 +40,10 @@ export function Library() {
         </div>
       </header>
 
-      {errorMessage && (
+      {(errorMessage || deleteError) && (
         <div className="library-alert" role="alert">
           <RefreshCw size={16} aria-hidden="true" />
-          <span>{errorMessage}</span>
+          <span>{errorMessage ?? deleteError}</span>
         </div>
       )}
 
@@ -63,11 +77,13 @@ export function Library() {
             title="Continue listening"
             stories={rows.continueListening}
             newStoryIds={newStoryIds}
+            deletingStoryId={deletingStoryId}
+            onDeleteStory={handleDeleteStory}
           />
-          <StoryRow id="ready-now" title="Ready now" stories={rows.ready} newStoryIds={newStoryIds} />
-          <StoryRow id="building" title="Building" stories={rows.building} newStoryIds={newStoryIds} />
-          <StoryRow id="needs-attention" title="Needs attention" stories={rows.failed} newStoryIds={newStoryIds} />
-          <StoryRow id="all-stories" title="All stories" stories={rows.all} newStoryIds={newStoryIds} />
+          <StoryRow id="ready-now" title="Ready now" stories={rows.ready} newStoryIds={newStoryIds} deletingStoryId={deletingStoryId} onDeleteStory={handleDeleteStory} />
+          <StoryRow id="building" title="Building" stories={rows.building} newStoryIds={newStoryIds} deletingStoryId={deletingStoryId} onDeleteStory={handleDeleteStory} />
+          <StoryRow id="needs-attention" title="Needs attention" stories={rows.failed} newStoryIds={newStoryIds} deletingStoryId={deletingStoryId} onDeleteStory={handleDeleteStory} />
+          <StoryRow id="all-stories" title="All stories" stories={rows.all} newStoryIds={newStoryIds} deletingStoryId={deletingStoryId} onDeleteStory={handleDeleteStory} />
         </>
       )}
     </section>

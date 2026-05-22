@@ -41,6 +41,16 @@ const DEFAULT_MAX_ATTEMPTS = 2;
 
 const STRUCTURER_PROMPT = `You are Narrio's Structurer. Your job is to take a creator's freeform narrative draft (often a chat log) and turn it into a structured Narrio Markdown story with proper frontmatter and chapter headings.
 
+STORYCRAFT RULES:
+- Build the story around one clear protagonist with a want, an obstacle, and a choice.
+- Make plot causal: each important beat should happen because of the prior beat or a character decision.
+- Establish stakes early. The reader should know what may be lost emotionally, socially, or practically if the protagonist fails.
+- Every scene or major paragraph should turn a value: safety to danger, doubt to confidence, distance to closeness, mystery to revelation, or similar.
+- Balance suspense and relief. Let curiosity build, then pay it off with a concrete action, reveal, or changed relationship.
+- Reveal character through action and dialogue instead of exposition dumps.
+- End with a satisfying emotional change, not just an event stopping.
+- Avoid generic AI story filler, moralizing lectures, and overused cozy phrases unless the creator explicitly asks for them.
+
 STRICT RULES:
 - Output ONLY a single Narrio Markdown document.
 - MUST start with YAML frontmatter (three dashes, fields, three dashes).

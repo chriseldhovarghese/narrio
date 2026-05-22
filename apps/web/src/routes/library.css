@@ -154,6 +154,10 @@
   scroll-snap-align: start;
 }
 
+.story-card-wrap {
+  position: relative;
+}
+
 .story-card {
   backdrop-filter: blur(22px) saturate(135%);
   background: rgba(18, 22, 20, 0.68);
@@ -171,6 +175,68 @@
     background var(--duration-soft) var(--ease-soft),
     border-color var(--duration-soft) var(--ease-soft),
     transform var(--duration-soft) var(--ease-soft);
+}
+
+.story-delete {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 5;
+}
+
+.story-delete button {
+  align-items: center;
+  backdrop-filter: blur(18px) saturate(145%);
+  background: rgba(8, 10, 9, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 9px;
+  box-shadow: var(--glass-edge);
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 740;
+  gap: 6px;
+  justify-content: center;
+  min-height: 34px;
+  padding: 7px 9px;
+  transition:
+    background var(--duration-quick) var(--ease-soft),
+    border-color var(--duration-quick) var(--ease-soft),
+    color var(--duration-quick) var(--ease-soft),
+    transform var(--duration-quick) var(--ease-soft);
+}
+
+.story-delete__trigger {
+  aspect-ratio: 1;
+  width: 36px;
+}
+
+.story-delete--confirm {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+
+.story-delete__trigger:hover,
+.story-delete__confirm:hover {
+  background: var(--danger-soft);
+  border-color: rgba(239, 154, 140, 0.4);
+  color: var(--danger);
+}
+
+.story-delete__cancel:hover {
+  background: rgba(239, 236, 220, 0.1);
+  color: var(--text-primary);
+}
+
+.story-delete button:active {
+  transform: translateY(1px) scale(0.98);
+}
+
+.story-delete button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .story-card:hover,

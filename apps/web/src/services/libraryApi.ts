@@ -7,6 +7,7 @@ import type {
   StoryStatus,
   TimestampLike
 } from "@narrio/shared";
+import { httpsCallable } from "firebase/functions";
 import {
   collection,
   limit,
@@ -67,6 +68,19 @@ export async function subscribeToLibraryStories(
       handlers.onError(error instanceof Error ? error : new Error(String(error)));
     }
   );
+}
+
+export async function deleteLibraryStory(storyId: string): Promise<void> {
+  await ensureAnonymousUser();
+  const { functions } = getFirebase();
+  const callable = httpsCallable<{ storyId: string }, { ok: boolean; deletedDocuments: number }>(
+    functions,
+    "deleteStory"
+  );
+  const result = await callable({ storyId });
+  if (!result.data.ok) {
+    throw new Error("Story could not be deleted.");
+  }
 }
 
 export function timestampToDate(value: TimestampLike | null): Date | null {

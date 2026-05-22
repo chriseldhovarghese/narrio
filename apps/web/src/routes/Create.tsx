@@ -34,6 +34,7 @@ export function Create() {
             messages={chat.messages}
             status={chat.status}
             onSend={chat.sendMessage}
+            onImportFile={chat.importFile}
           />
           <DocumentPane
             draftDocument={chat.draftDocument}

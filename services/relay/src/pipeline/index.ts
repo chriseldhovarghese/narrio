@@ -168,7 +168,17 @@ export {
   type FormatterState,
   type ParsedDirective,
   type ProsodyAttributes,
-  type SsmlMood
+  type SsmlMood,
+  createElevenLabsTtsClient,
+  ElevenLabsTtsClient,
+  parseElevenLabsSsmlSegments,
+  type ElevenLabsFetch,
+  type ElevenLabsFetchResponse,
+  type ElevenLabsTextNormalization,
+  type ElevenLabsTextSegment,
+  type ElevenLabsTtsClientOptions,
+  type ElevenLabsTtsMode,
+  type ElevenLabsVoiceSettings
 } from "./tts/index.js";
 
 export {

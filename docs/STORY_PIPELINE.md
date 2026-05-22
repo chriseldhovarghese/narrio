@@ -104,7 +104,7 @@ Embedded in prose. All directives are square-bracketed and lowercase.
 | Directive | Example | Compiles to |
 |---|---|---|
 | Emotion | `[emotion: curious]` | ElevenLabs v3 audio tag `[curious]` |
-| Expression | `[whispering]`, `[laughing]`, `[excited]` | Pass-through as ElevenLabs v3 audio tag |
+| Expression | `[whispers]`, `[laughs]`, `[sighs]`, `[curious]`, `[excited]` | Pass-through as ElevenLabs v3 audio tag |
 | Pace | `[pace: 1.1]` | SSML `<prosody rate="1.1">` until next pace directive |
 | Pitch | `[pitch: -2st]` | SSML `<prosody pitch="-2st">` |
 | Character | `[character: dragon]` | Switches to the voice mapped to `dragon` in characters table (Phase 2) |
@@ -381,6 +381,25 @@ In `apps/web/src/routes/StudioDetail.tsx`, a small "Pipeline" tab shows the scra
 ---
 
 ## 5. Cost model
+
+**May 2026 update:** separate the writing pipeline from audio rendering. The Gemini writing agents below are cheap; ElevenLabs narration is the dominant variable cost once modules are rendered.
+
+Current ElevenLabs API pricing:
+
+| Use case | Pricing basis | Practical estimate |
+|---|---:|---:|
+| Flash/Turbo TTS | $0.05 per 1,000 characters | About $0.13-$0.18 per 3-minute module |
+| Multilingual v2 / Eleven v3 TTS | $0.10 per 1,000 characters | About $0.27-$0.36 per 3-minute module |
+| First 3 rendered v3 modules | Same as above | About $0.80-$1.10 at story creation |
+| 5,000-word full v3 story | Same as above | About $2.75-$3.50 if fully rendered |
+| Realtime Speech Engine | $0.08 per additional call minute, burst $0.16/min | Use only for interactive sessions, not pre-rendered modules |
+
+Cost controls:
+- Render only the first 3 modules on story creation; lazy-render the rest from playback progress.
+- Cache rendered audio by `(moduleId, textHash, voiceId, model, voiceSettings)`.
+- Use Flash/Turbo for low-stakes previews, Eleven v3 for final expressive dialogue.
+- Keep Enricher tags sparse because audio tags count as text characters.
+- Prefer paragraph or turn-level regeneration over whole-module regeneration.
 
 | Job type | Avg. word count | Structurer | Validator | Enricher | **Total est.** |
 |---|---|---|---|---|---|

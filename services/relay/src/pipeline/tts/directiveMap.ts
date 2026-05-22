@@ -81,11 +81,43 @@ export function applyBracketDirective(
     case "curious":
       return { state: mergeProsody(state, MOOD_PROSODY[directive.name]) };
     case "whispering":
-      return { state: mergeProsody(state, MOOD_PROSODY.whispered) };
+    case "whispers":
+      return { state: mergeProsody(state, MOOD_PROSODY.whispered), ssml: renderAudioTag(directive.name) };
     case "laughing":
-      return { state: mergeProsody(state, MOOD_PROSODY.laughing) };
+    case "laughs":
+    case "giggling":
+      return { state: mergeProsody(state, MOOD_PROSODY.laughing), ssml: renderAudioTag(directive.name) };
     case "excited":
-      return { state: mergeProsody(state, MOOD_PROSODY.excited) };
+    case "excitedly":
+      return { state: mergeProsody(state, MOOD_PROSODY.excited), ssml: renderAudioTag(directive.name) };
+    case "curiously":
+      return { state: mergeProsody(state, MOOD_PROSODY.curious), ssml: renderAudioTag(directive.name) };
+    case "sighs":
+    case "exhales":
+      return { state: mergeProsody(state, { rate: "90%", pitch: "-1st", volume: "soft" }), ssml: renderAudioTag(directive.name) };
+    case "gasps":
+    case "surprised":
+      return { state: mergeProsody(state, { rate: "104%", pitch: "+1st" }), ssml: renderAudioTag(directive.name) };
+    case "nervous":
+    case "cautiously":
+      return { state: mergeProsody(state, { rate: "96%", pitch: "+1st", volume: "soft" }), ssml: renderAudioTag(directive.name) };
+    case "thoughtful":
+    case "softly":
+      return { state: mergeProsody(state, { rate: "92%", pitch: "-1st", volume: "soft" }), ssml: renderAudioTag(directive.name) };
+    case "mischievously":
+      return { state: mergeProsody(state, { rate: "103%", pitch: "+1st" }), ssml: renderAudioTag(directive.name) };
+    case "warmly":
+      return { state: mergeProsody(state, MOOD_PROSODY.cozy), ssml: renderAudioTag(directive.name) };
+    case "footsteps":
+    case "door-creaks":
+    case "wind-rustling":
+    case "leaves-rustling":
+    case "soft-chime":
+    case "coin-clinks":
+    case "distant-thunder":
+    case "page-turns":
+    case "heartbeat":
+      return { state, ssml: renderAudioTag(directive.name.replaceAll("-", " ")) };
     case "soundscape":
       return { state };
     default:
@@ -110,6 +142,10 @@ export function applyTagDirective(directive: ParsedDirective, state: FormatterSt
 
 export function renderBreak(value: string): string {
   return `<break time="${escapeSsmlAttribute(sanitizeBreakTime(value))}"/>`;
+}
+
+function renderAudioTag(value: string): string {
+  return `${escapeSsmlText(`[${value}]`)} `;
 }
 
 export function renderTextWithState(value: string, state: FormatterState): string {

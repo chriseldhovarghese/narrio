@@ -39,6 +39,8 @@ export function buildBridgeWriterPrompt(input: BridgePromptInput): string {
     "- The intro must not quote or closely paraphrase the module body.",
     "- The outro must feel like a transition to what comes next, or a gentle closer if the module resolves the story.",
     "- Keep the tone conversational and suitable for spoken narration.",
+    "- Open a small curiosity loop or emotional question instead of summarizing blandly.",
+    "- Prefer concrete story details over generic phrases like 'adventure awaits' or 'what happens next'.",
     "- Do not mention module numbers, implementation details, JSON, prompts, summaries, or NMD.",
     "- Avoid repeating distinctive phrases from the module body.",
     "",

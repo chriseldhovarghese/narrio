@@ -3,9 +3,16 @@ import { collection, doc, onSnapshot, orderBy, query, type Unsubscribe } from "f
 import { ensureAnonymousUser, getFirebase } from "./firebase.js";
 
 export interface CreateGenerationJobInput {
-  track: "generate";
+  track: "generate" | "import";
   initialMessage?: string;
   preferences?: Record<string, unknown>;
+  source?: {
+    kind: "pdf" | "epub" | "txt";
+    bucket: string;
+    storagePath: string;
+    contentType: string;
+  };
+  fileName?: string;
 }
 
 export interface CreateGenerationJobResult {
@@ -101,6 +108,11 @@ export function subscribeToJobDocument(
   const ref = doc(firestore, "generationJobs", jobId);
   return onSnapshot(ref, (snapshot) => {
     const data = snapshot.data() ?? {};
-    onUpdate(String(data["draftDocument"] ?? ""), String(data["status"] ?? "PENDING"));
+    const document =
+      String(data["enrichedNmd"] ?? "")
+      || String(data["finalNmd"] ?? "")
+      || String(data["structuredNmd"] ?? "")
+      || String(data["draftDocument"] ?? "");
+    onUpdate(document, String(data["status"] ?? "PENDING"));
   });
 }

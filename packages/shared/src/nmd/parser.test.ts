@@ -91,6 +91,12 @@ describe("parseInlineContent", () => {
     expect(nodes[0]).toMatchObject({ type: "directive", kind: "expression", name: "whispering" });
   });
 
+  it("parses ElevenLabs-style expression tags", () => {
+    const nodes = parseInlineContent("[sighs] Hello [mischievously]there");
+    expect(nodes[0]).toMatchObject({ type: "directive", kind: "expression", name: "sighs" });
+    expect(nodes[2]).toMatchObject({ type: "directive", kind: "expression", name: "mischievously" });
+  });
+
   it("parses pace directives", () => {
     const nodes = parseInlineContent("[pace: 0.95] Hello");
     expect(nodes[0]).toMatchObject({ type: "directive", kind: "pace", value: "0.95" });

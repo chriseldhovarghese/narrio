@@ -24,3 +24,16 @@ export {
   type ProsodyAttributes,
   type SsmlMood
 } from "./directiveMap.js";
+
+export {
+  createElevenLabsTtsClient,
+  ElevenLabsTtsClient,
+  parseElevenLabsSsmlSegments,
+  type ElevenLabsFetch,
+  type ElevenLabsFetchResponse,
+  type ElevenLabsTextNormalization,
+  type ElevenLabsTextSegment,
+  type ElevenLabsTtsClientOptions,
+  type ElevenLabsTtsMode,
+  type ElevenLabsVoiceSettings
+} from "./elevenLabsTts.js";

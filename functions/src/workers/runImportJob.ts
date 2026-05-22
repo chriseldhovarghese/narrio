@@ -20,7 +20,7 @@ export interface ImportJobRecord {
   status: GenerationJobStatus;
   fileName: string;
   source: {
-    kind: "pdf";
+    kind: "pdf" | "epub" | "txt";
     bucket: string;
     storagePath: string;
     contentType: string;
@@ -155,21 +155,34 @@ export async function runImportJob(options: RunImportJobOptions): Promise<RunImp
 
   try {
     const fileBytes = await options.fileStore.download(job.source.bucket, job.source.storagePath);
-    const extractionOptions: ExtractPdfTextOptions = {
-      parser: options.clients.pdfParser,
-      ...(options.clients.ocrClient ? { ocrClient: options.clients.ocrClient } : {}),
-      ...(options.clients.pageRenderer ? { pageRenderer: options.clients.pageRenderer } : {})
-    };
-
     const trackJob = buildTrackBJob(job, options.defaults);
     const runImport = options.runImport ?? runTrackBImport;
-    const result: RunTrackBImportResult = await runImport({
-      job: trackJob,
-      file: fileBytes,
-      extraction: extractionOptions,
-      ...(options.clients.enrich ? { enrichChunk: options.clients.enrich } : {}),
-      now
-    });
+    const result: RunTrackBImportResult =
+      job.source.kind === "txt"
+        ? await runImport({
+            job: trackJob,
+            file: encodeTextFileAsPdfExtraction(fileBytes, job.fileName),
+            extraction: {
+              parser: {
+                async parse(input) {
+                  return JSON.parse(new TextDecoder().decode(input));
+                }
+              }
+            },
+            ...(options.clients.enrich ? { enrichChunk: options.clients.enrich } : {}),
+            now
+          })
+        : await runImport({
+            job: trackJob,
+            file: fileBytes,
+            extraction: {
+              parser: options.clients.pdfParser,
+              ...(options.clients.ocrClient ? { ocrClient: options.clients.ocrClient } : {}),
+              ...(options.clients.pageRenderer ? { pageRenderer: options.clients.pageRenderer } : {})
+            },
+            ...(options.clients.enrich ? { enrichChunk: options.clients.enrich } : {}),
+            now
+          });
 
     for (const event of result.events) {
       events.push(event);
@@ -250,6 +263,25 @@ function buildTrackBJob(
     defaultMood: preferences.defaultMood ?? defaults?.defaultMood ?? DEFAULT_PREFERENCES.defaultMood,
     ...(defaultSoundscape ? { defaultSoundscape } : {})
   };
+}
+
+function encodeTextFileAsPdfExtraction(fileBytes: Uint8Array, fileName: string): Uint8Array {
+  const text = new TextDecoder("utf-8", { fatal: false }).decode(fileBytes).trim();
+  if (!text) {
+    throw new Error("Imported text file did not contain readable text.");
+  }
+  return new TextEncoder().encode(JSON.stringify({
+    pages: [{ pageNumber: 1, text }],
+    metadata: { title: filenameToTitle(fileName), pageCount: 1 }
+  }));
+}
+
+function filenameToTitle(fileName: string): string {
+  return fileName
+    .replace(/\.[^.]+$/u, "")
+    .replace(/[-_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim() || "Imported Story";
 }
 
 function inferFailurePhase(events: PipelineStatusEvent[]): GenerationJobStatus {
