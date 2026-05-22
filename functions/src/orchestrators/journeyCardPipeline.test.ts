@@ -93,6 +93,80 @@ describe("runJourneyCardPipeline", () => {
     expect(store.modules.size).toBe(0);
   });
 
+  it("forceRender runs against a READY story and re-renders STALE modules", async () => {
+    const finalNmd = "alpha beta gamma";
+    const readyStory: JourneyStoryRecord = { ...story, status: "READY", finalNmd };
+    const store = new MemoryJourneyCardStore(readyStory);
+
+    // Three modules that contiguously cover finalNmd so shouldRecreateModules
+    // returns false. The first two are STALE (eg. from an ElevenLabs 429);
+    // we expect forceRender to re-render them on the next pass.
+    const segments: Array<[number, number]> = [
+      [0, 6],
+      [6, 11],
+      [11, 16]
+    ];
+    segments.forEach(([startIdx, endIdx], index) => {
+      const order = index + 1;
+      const id = `module-${String(order).padStart(3, "0")}`;
+      const isStale = order < 3;
+      store.modules.set(id, {
+        id,
+        storyId: readyStory.id,
+        order,
+        name: `Module ${order}`,
+        summary: `Summary ${order}`,
+        mood: "cozy",
+        characters: ["Pip"],
+        startNmdIndex: startIdx,
+        endNmdIndex: endIdx,
+        bodyNmd: finalNmd.slice(startIdx, endIdx),
+        bridges: makeBridges(order),
+        ssmlScript: `<speak>${finalNmd.slice(startIdx, endIdx)}</speak>`,
+        audio: isStale
+          ? null
+          : {
+              url: `https://audio.test/${id}.mp3`,
+              storagePath: `audio/${readyStory.id}/${id}.mp3`,
+              hash: `hash-${id}`,
+              durationSec: 12,
+              renderedAt: new Date("2026-05-21T00:00:00.000Z")
+            },
+        status: isStale ? "STALE" : "READY",
+        voiceParams: null,
+        errorMessage: isStale ? "ElevenLabs 429 concurrent_limit_exceeded" : null
+      });
+    });
+
+    const renderAudio = vi.fn(async (request: TtsRequest) => ({
+      audioUrl: `https://audio.test/${request.moduleId}.mp3`,
+      audioStoragePath: `audio/${request.storyId}/${request.moduleId}.mp3`,
+      durationSec: 12,
+      hash: `hash-${request.moduleId}`
+    }));
+
+    const result = await runJourneyCardPipeline({
+      store,
+      storyId: readyStory.id,
+      forceRender: true,
+      renderAudio
+    });
+
+    // Only the two STALE modules should re-render; the READY one is left alone.
+    expect(result.renderedCount).toBe(2);
+    expect(result.status).toBe("READY");
+    expect(renderAudio).toHaveBeenCalledTimes(2);
+    expect(store.modules.get("module-001")?.status).toBe("READY");
+    expect(store.modules.get("module-002")?.status).toBe("READY");
+    expect(store.modules.get("module-003")?.status).toBe("READY");
+  });
+
+  it("forceRender still skips when finalNmd is empty", async () => {
+    const empty = new MemoryJourneyCardStore({ ...story, status: "READY", finalNmd: "" });
+    const result = await runJourneyCardPipeline({ store: empty, storyId: story.id, forceRender: true });
+    expect(result.status).toBe("SKIPPED");
+  });
+
   it("replaces oversized existing modules before rendering", async () => {
     const store = new MemoryJourneyCardStore(story);
     store.modules.set("module-001", {

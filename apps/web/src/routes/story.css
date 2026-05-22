@@ -468,6 +468,34 @@
   padding: 10px;
 }
 
+.journey-status__note--error {
+  background: rgba(232, 124, 124, 0.12);
+  border-color: rgba(232, 124, 124, 0.32);
+  color: var(--text-warn, #f6b0b0);
+}
+
+.journey-status__retry {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.journey-status__retry .story-hero__action {
+  align-self: flex-start;
+}
+
+.story-hero__action--ghost {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--text-secondary);
+}
+
+.story-hero__action--ghost:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+}
+
 .journey-empty {
   align-items: center;
   color: var(--text-secondary);

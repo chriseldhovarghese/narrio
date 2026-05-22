@@ -18,8 +18,27 @@ import {
   type QueryDocumentSnapshot,
   type Unsubscribe
 } from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
 import { ensureAnonymousUser, getFirebase } from "./firebase.js";
 import { storyFromDocumentData, type LibraryStory } from "./libraryApi.js";
+
+export interface RetryStoryRenderingResult {
+  storyId: string;
+  status: "SKIPPED" | "MODULARIZED" | "READY";
+  moduleCount: number;
+  renderedCount: number;
+}
+
+export async function retryStoryRendering(storyId: string): Promise<RetryStoryRenderingResult> {
+  await ensureAnonymousUser();
+  const { functions } = getFirebase();
+  const callable = httpsCallable<{ storyId: string }, RetryStoryRenderingResult>(
+    functions,
+    "retryStoryRendering"
+  );
+  const result = await callable({ storyId });
+  return result.data;
+}
 
 export type JourneyStory = LibraryStory;
 export type JourneyModule = Module;

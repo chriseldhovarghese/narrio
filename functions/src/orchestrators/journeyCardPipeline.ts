@@ -84,6 +84,12 @@ export interface RunJourneyCardPipelineOptions {
   voice?: VoiceParams;
   renderWindowSize?: number;
   now?: () => Date;
+  /**
+   * Force the pipeline to run even when story.status is not MODULARIZING.
+   * Used by the retryStoryRendering callable to re-render STALE modules on
+   * an already-READY story without flipping status back and forth.
+   */
+  forceRender?: boolean;
 }
 
 export interface RunJourneyCardPipelineResult {
@@ -164,7 +170,15 @@ export async function runJourneyCardPipeline(
   options: RunJourneyCardPipelineOptions
 ): Promise<RunJourneyCardPipelineResult> {
   const story = await options.store.getStory(options.storyId);
-  if (!story || story.status !== "MODULARIZING" || !story.finalNmd.trim()) {
+  if (!story || !story.finalNmd.trim()) {
+    return {
+      storyId: options.storyId,
+      status: "SKIPPED",
+      moduleCount: 0,
+      renderedCount: 0
+    };
+  }
+  if (!options.forceRender && story.status !== "MODULARIZING") {
     return {
       storyId: options.storyId,
       status: "SKIPPED",

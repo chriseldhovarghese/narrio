@@ -1,8 +1,10 @@
 import { AlertTriangle, BookOpen, RefreshCw } from "lucide-react";
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { StoryHeader } from "../components/journey/StoryHeader.js";
 import { Timeline } from "../components/journey/Timeline.js";
 import { useStory } from "../hooks/useStory.js";
+import { retryStoryRendering } from "../services/storyApi.js";
 import "./story.css";
 
 export function Story() {
@@ -10,6 +12,26 @@ export function Story() {
   const { story, modules, loading, errorMessage } = useStory(storyId);
   const firstReadyModule = modules.find((module) => module.status === "READY" && module.audio) ?? null;
   const failedModules = modules.filter((module) => module.status === "FAILED" || module.status === "STALE").length;
+  const [retryState, setRetryState] = useState<
+    | { kind: "idle" }
+    | { kind: "running" }
+    | { kind: "ok"; renderedCount: number }
+    | { kind: "error"; message: string }
+  >({ kind: "idle" });
+
+  const onRetry = async () => {
+    if (!storyId) return;
+    setRetryState({ kind: "running" });
+    try {
+      const result = await retryStoryRendering(storyId);
+      setRetryState({ kind: "ok", renderedCount: result.renderedCount });
+    } catch (caught) {
+      setRetryState({
+        kind: "error",
+        message: caught instanceof Error ? caught.message : String(caught)
+      });
+    }
+  };
 
   if (loading) {
     return (
@@ -78,6 +100,32 @@ export function Story() {
               <RefreshCw size={15} aria-hidden="true" />
               Waiting for module rendering to finish.
             </p>
+          )}
+
+          {failedModules > 0 && (
+            <div className="journey-status__retry">
+              <button
+                type="button"
+                className="story-hero__action story-hero__action--ghost"
+                onClick={onRetry}
+                disabled={retryState.kind === "running"}
+              >
+                <RefreshCw size={15} aria-hidden="true" />
+                {retryState.kind === "running" ? "Retrying…" : `Retry ${failedModules} module${failedModules === 1 ? "" : "s"}`}
+              </button>
+              {retryState.kind === "ok" && (
+                <p className="journey-status__note">
+                  Re-rendered {retryState.renderedCount} module
+                  {retryState.renderedCount === 1 ? "" : "s"}.
+                </p>
+              )}
+              {retryState.kind === "error" && (
+                <p className="journey-status__note journey-status__note--error" role="alert">
+                  <AlertTriangle size={15} aria-hidden="true" />
+                  {retryState.message}
+                </p>
+              )}
+            </div>
           )}
         </aside>
       </div>
