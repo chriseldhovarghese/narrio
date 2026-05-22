@@ -37,7 +37,8 @@ Allowed directives:
 - [heartbeat]
 - [pace: 0.95] through [pace: 1.1]
 - [pitch: -2st] or [pitch: +2st]
-- [character: name]
+- [voice: alias]
+- [character: name] only for legacy input; prefer [voice: alias]
 - [pause: short], [pause: medium], [pause: long], or [pause: 500ms]
 - [soundscape: rain]
 - Sentence boundary marker: U+23B5
@@ -56,6 +57,8 @@ Rules:
 - Do not use bracketed tags for visible actions or non-audio stage directions.
 - Use event tags for audible physical texture only: steps, doors, wind, leaves, chimes, coins, thunder, pages, heartbeat.
 - Do not over-explain delivery; the audio text should remain compact because generation is billed by character.
+- Use [voice: voiceHint] for character turns when Known characters includes a voiceHint alias.
+- Do not output placeholders like [character:{name of character}], [charector:...], or any misspelled voice directive.
 
 Chapter context:
 {{chapterContext}}

@@ -44,6 +44,7 @@ interface EnrichedValidation {
 }
 
 const defaultMaxAttempts = 2;
+const placeholderDirectivePattern = /(?:\{[^}]*\}|name\s+of|character\s+name|charec|characte?r)/iu;
 
 export async function enrich(input: EnricherInput, options: EnricherOptions = {}): Promise<EnricherOutput> {
   const llm = options.llm ?? createVertexGeminiClient();
@@ -79,16 +80,20 @@ export async function enrich(input: EnricherInput, options: EnricherOptions = {}
       retryReason = "The prior response was not valid JSON with enrichedNmd and characterMentions.";
       continue;
     }
+    const normalized = {
+      ...parsed,
+      enrichedNmd: normalizeVoiceDirectives(input, parsed.enrichedNmd)
+    };
 
-    const validation = validateEnrichedNmd(input.chunkText, parsed.enrichedNmd);
+    const validation = validateEnrichedNmd(input.chunkText, normalized.enrichedNmd);
     if (!validation.ok) {
       retryReason = validation.reason ?? "The prior response failed validation.";
       continue;
     }
 
     return {
-      enrichedNmd: parsed.enrichedNmd,
-      characterMentions: deriveCharacterMentions(input, parsed),
+      enrichedNmd: normalized.enrichedNmd,
+      characterMentions: deriveCharacterMentions(input, normalized),
       expressionDensity: calculateExpressionDensity(validation.directiveCount ?? 0, validation.sentenceCount ?? 1)
     };
   }
@@ -126,6 +131,13 @@ export function validateEnrichedNmd(originalChunkText: string, enrichedNmd: stri
   }
 
   const directiveCount = nodes.filter((node) => node.type === "directive").length;
+  const unknownDirective = nodes.find((node) => node.type === "directive" && node.kind === "unknown");
+  if (unknownDirective?.type === "directive") {
+    return {
+      ok: false,
+      reason: `Unknown narration directive: ${unknownDirective.raw}.`
+    };
+  }
   const sentenceCount = countSentences(normalizedOriginal);
 
   if (directiveCount > sentenceCount) {
@@ -161,6 +173,35 @@ export function parseEnricherResponse(raw: string): ParsedEnricherResponse | nul
   } catch {
     return null;
   }
+}
+
+export function normalizeVoiceDirectives(input: EnricherInput, enrichedNmd: string): string {
+  const voiceMap = buildCharacterVoiceMap(input.characters);
+  if (voiceMap.size === 0) {
+    return stripBrokenVoiceDirectives(enrichedNmd);
+  }
+
+  return stripBrokenVoiceDirectives(enrichedNmd).replace(
+    /\[(voice|character|charector|charcter|charater)\s*:\s*([^\]]*)\]/giu,
+    (_raw, rawKind: string, rawValue: string) => {
+      const value = normalizeDirectiveValue(rawValue);
+      if (!value || placeholderDirectivePattern.test(value)) {
+        return "";
+      }
+
+      const mappedVoice = voiceMap.get(normalizeLookupKey(value));
+      if (mappedVoice) {
+        return `[voice: ${mappedVoice}]`;
+      }
+
+      const normalizedKind = rawKind.toLowerCase();
+      if (normalizedKind === "voice" && isLikelyVoiceAlias(value)) {
+        return `[voice: ${value}]`;
+      }
+
+      return "";
+    }
+  );
 }
 
 export function buildEnricherPrompt(input: EnricherInput, promptTemplate: string, retryReason = ""): string {
@@ -210,7 +251,8 @@ Allowed directives:
 - [excited]
 - [pace: 0.95] through [pace: 1.1]
 - [pitch: -2st] or [pitch: +2st]
-- [character: name]
+- [voice: alias]
+- [character: name] only for legacy input; prefer [voice: alias]
 - [pause: short], [pause: medium], [pause: long], or [pause: 500ms]
 - [soundscape: rain]
 - Sentence boundary marker: ⎵
@@ -282,7 +324,8 @@ Allowed directives:
 - [heartbeat]
 - [pace: 0.95] through [pace: 1.1]
 - [pitch: -2st] or [pitch: +2st]
-- [character: name]
+- [voice: alias]
+- [character: name] only for legacy input; prefer [voice: alias]
 - [pause: short], [pause: medium], [pause: long], or [pause: 500ms]
 - [soundscape: rain]
 - Sentence boundary marker: U+23B5
@@ -301,6 +344,8 @@ Rules:
 - Do not use bracketed tags for visible actions or non-audio stage directions.
 - Use event tags for audible physical texture only: steps, doors, wind, leaves, chimes, coins, thunder, pages, heartbeat.
 - Do not over-explain delivery; the audio text should remain compact because generation is billed by character.
+- Use [voice: voiceHint] for character turns when Known characters includes a voiceHint alias.
+- Do not output placeholders like [character:{name of character}], [charector:...], or any misspelled voice directive.
 
 Chapter context:
 {{chapterContext}}
@@ -336,8 +381,10 @@ Use this skill when adding narration directives to NMD chunks.
 
 ## Character And Voice Changes
 
-- Use [character: exactName] immediately before speech or prose that should move to a known character voice.
-- Use the exact character name from Known characters; do not invent aliases.
+- Use [voice: voiceHint] immediately before speech or prose that should move to a known character voice.
+- The voiceHint must be the exact configured ElevenLabs voice alias from Known characters, such as Bella, Roger, Sarah, Laura, Charlie, Callum, River, Harry, Liam, or George.
+- Do not put the story character name inside the voice directive unless that exact character name is also a configured voice alias.
+- Do not output placeholders like [character:{name of character}], [charector:...], or any misspelled directive.
 - Do not tag every sentence by the same speaker. Tag on the first line of a turn, then tag again only when speaker changes.
 - If no listed character is clearly speaking, keep narrator/default voice.
 - Do not use [character: ...] for a character who is only mentioned, seen, remembered, or described.
@@ -346,22 +393,22 @@ Use this skill when adding narration directives to NMD chunks.
 
 Allowed bare expression tags:
 - [whispers], [whispering]
-- [laughs], [laughing], [giggling]
-- [sighs], [exhales], [gasps]
-- [curious], [curiously]
-- [excited], [excitedly]
-- [nervous], [thoughtful], [surprised]
+- [laughs], [laughing], [laughs harder], [starts laughing], [giggling], [chuckles]
+- [sighs], [sigh], [exhales], [exhales sharply], [inhales deeply], [gasps], [clears throat]
+- [curious], [curiously], [sarcastic], [happy], [sad], [crying]
+- [excited], [excitedly], [elated]
+- [nervous], [thoughtful], [surprised], [appalled], [annoyed]
 - [mischievously], [cautiously], [warmly], [softly]
-- [footsteps], [door-creaks], [wind-rustling], [leaves-rustling]
-- [soft-chime], [coin-clinks], [distant-thunder], [page-turns], [heartbeat]
+- [gentle footsteps], [footsteps], [door creaks], [wind rustling], [leaves rustling]
+- [soft chime], [coin clinks], [distant thunder], [page turns], [heartbeat], [applause], [clapping]
 
 Use tags like ElevenLabs v3 expects: natural-language audio tags in square brackets placed immediately before or just after the line segment they affect.
 
 Good:
-[character: Maya][whispers]"The key is singing," Maya said.
+[voice: Bella][whispers]"The key is singing," Maya said.
 
 Bad:
-[character: Maya][whispers][nervous][softly]"The key is singing," Maya said.
+[character:{name of character}][whispers][nervous][softly]"The key is singing," Maya said.
 
 ## Pauses And Pacing
 
@@ -377,6 +424,7 @@ Bad:
 - Weak places for cues: neutral exposition, repeated action beats, obvious dialogue tags like "she whispered" where the prose already says the delivery.
 - Never put non-auditory actions inside brackets. Avoid tags such as [standing], [smiling], [looking around], [music].
 - Add 1-3 subtle foley/environment tags per chunk when the prose clearly implies audible action or atmosphere.
+- Use child-safe ElevenLabs audio tags only. Do not use violent, gross, political, sexual, or profanity-adjacent tags.
 
 ## Output
 
@@ -407,6 +455,57 @@ function deriveCharacterMentions(input: EnricherInput, parsed: ParsedEnricherRes
   }
 
   return [...mentions];
+}
+
+function buildCharacterVoiceMap(characters: EnricherInput["characters"]): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const character of characters) {
+    const alias = normalizeVoiceAlias(character.voiceHint);
+    if (!alias) continue;
+
+    for (const key of [
+      character.name,
+      slugifyLookupKey(character.name),
+      alias,
+      slugifyLookupKey(alias)
+    ]) {
+      const normalized = normalizeLookupKey(key);
+      if (normalized) map.set(normalized, alias);
+    }
+  }
+  return map;
+}
+
+function stripBrokenVoiceDirectives(value: string): string {
+  return value.replace(
+    /\[(?:voice|character|charector|charcter|charater)\s*:\s*([^\]]*)\]/giu,
+    (raw, rawValue: string) => {
+      const value = normalizeDirectiveValue(rawValue);
+      return !value || placeholderDirectivePattern.test(value) ? "" : raw;
+    }
+  );
+}
+
+function normalizeDirectiveValue(value: string): string {
+  return value.trim().replace(/^["']|["']$/gu, "").replace(/\s+/gu, " ");
+}
+
+function normalizeVoiceAlias(value: string | undefined): string | undefined {
+  const normalized = normalizeDirectiveValue(value ?? "");
+  if (!isLikelyVoiceAlias(normalized)) return undefined;
+  return normalized;
+}
+
+function isLikelyVoiceAlias(value: string): boolean {
+  return /^[A-Za-z][A-Za-z0-9 _-]{0,48}$/u.test(value) && !/[,:]/u.test(value);
+}
+
+function normalizeLookupKey(value: string): string {
+  return value.trim().toLowerCase().replace(/[^a-z0-9]+/gu, " ").trim();
+}
+
+function slugifyLookupKey(value: string): string {
+  return value.trim().toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-|-$/gu, "");
 }
 
 function stripInlineNodes(value: string): string {

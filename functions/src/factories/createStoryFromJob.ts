@@ -1,7 +1,7 @@
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import type { Storage } from "firebase-admin/storage";
 import type { Story, StorySource } from "@narrio/shared";
-import { createDefaultCoverArt } from "./coverArt.js";
+import { createStoryCoverArt, type StoryCoverArtOptions } from "./coverArt.js";
 import { extractTitleSynopsis } from "./extractTitleSynopsis.js";
 
 export type FinalizedJobStatus = "DONE" | "FINALIZED";
@@ -11,6 +11,7 @@ export interface CreateStoryFromJobOptions {
   storage?: Storage;
   jobId: string;
   now?: () => Date;
+  coverGenerator?: StoryCoverArtOptions["animatedGenerator"];
 }
 
 export interface CreateStoryFromJobResult {
@@ -61,19 +62,21 @@ export async function createStoryFromJob(
 
   const storyRef = options.firestore.collection("stories").doc();
   const metadata = extractTitleSynopsis(finalNmd, fallbackTitleFromJob(job));
-  const coverOptions: Parameters<typeof createDefaultCoverArt>[1] = {};
+  const coverOptions: StoryCoverArtOptions = {};
   const bucket = options.storage?.bucket();
   if (bucket) coverOptions.bucket = bucket;
   if (options.now) coverOptions.now = options.now;
+  if (options.coverGenerator) coverOptions.animatedGenerator = options.coverGenerator;
 
-  const cover = await createDefaultCoverArt(
+  const cover = await createStoryCoverArt(
     {
       storyId: storyRef.id,
       uid,
       title: metadata.title,
       synopsis: metadata.synopsis,
       mood: metadata.mood,
-      preferredGenerator: "default-gradient"
+      ageRange: metadata.ageRange,
+      preferredGenerator: "animated-svg"
     },
     coverOptions
   );

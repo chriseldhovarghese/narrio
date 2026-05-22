@@ -3,6 +3,7 @@ import type {
   ModuleAudio,
   ModuleBridges,
   ModuleStatus,
+  RealtimeOrbState,
   VoiceParams,
   VoiceStyle,
   WordTiming,
@@ -12,9 +13,11 @@ import type {
 import {
   collection,
   doc,
+  addDoc,
   onSnapshot,
   orderBy,
   query,
+  serverTimestamp,
   type QueryDocumentSnapshot,
   type Unsubscribe
 } from "firebase/firestore";
@@ -38,6 +41,24 @@ export async function retryStoryRendering(storyId: string): Promise<RetryStoryRe
   );
   const result = await callable({ storyId });
   return result.data;
+}
+
+export async function recordModuleProgressEvent(input: {
+  storyId: string;
+  moduleId: string;
+  currentModuleOrder: number;
+  positionSec: number;
+  orbState?: RealtimeOrbState;
+}): Promise<void> {
+  await ensureAnonymousUser();
+  const { firestore } = getFirebase();
+  await addDoc(collection(firestore, "stories", input.storyId, "progressEvents"), {
+    moduleId: input.moduleId,
+    currentModuleOrder: input.currentModuleOrder,
+    positionSec: input.positionSec,
+    ...(input.orbState ? { orbState: input.orbState } : {}),
+    createdAt: serverTimestamp()
+  });
 }
 
 export type JourneyStory = LibraryStory;

@@ -1,0 +1,208 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import type { RealtimeOrbState } from "@narrio/shared";
+import type { JourneyModule, JourneyStory } from "../services/storyApi.js";
+import { recordModuleProgressEvent } from "../services/storyApi.js";
+
+export interface TranscriptSegment {
+  id: string;
+  text: string;
+  startSec: number;
+  endSec: number;
+}
+
+export interface UseModulePlaybackInput {
+  story: JourneyStory;
+  module: JourneyModule;
+}
+
+export interface UseModulePlaybackResult {
+  audioRef: RefObject<HTMLAudioElement | null>;
+  currentTime: number;
+  duration: number;
+  isPlaying: boolean;
+  playbackRate: number;
+  orbState: RealtimeOrbState;
+  transcript: TranscriptSegment[];
+  activeTranscriptId: string | null;
+  canPlay: boolean;
+  errorMessage: string | null;
+  playPause: () => Promise<void>;
+  seekTo: (timeSec: number) => void;
+  setPlaybackRate: (rate: number) => void;
+  onLoadedMetadata: () => void;
+  onTimeUpdate: () => void;
+  onEnded: () => void;
+  onAudioError: () => void;
+}
+
+export function useModulePlayback(input: UseModulePlaybackInput): UseModulePlaybackResult {
+  const { story, module } = input;
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const progressEventKey = useRef<string | null>(null);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(module.audio?.durationSec ?? 0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackRateState, setPlaybackRateState] = useState(module.voiceParams?.paceMultiplier ?? 1);
+  const [orbState, setOrbState] = useState<RealtimeOrbState>(module.audio ? "idle" : "error");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setCurrentTime(0);
+    setDuration(module.audio?.durationSec ?? 0);
+    setIsPlaying(false);
+    setOrbState(module.audio ? "idle" : "error");
+    setErrorMessage(module.audio ? null : module.errorMessage ?? "Module audio is not ready.");
+    progressEventKey.current = null;
+  }, [module.audio, module.errorMessage, module.id]);
+
+  useEffect(() => {
+    const key = `${story.id}:${module.id}:${module.order}`;
+    if (!module.audio || progressEventKey.current === key) return;
+    progressEventKey.current = key;
+    void recordModuleProgressEvent({
+      storyId: story.id,
+      moduleId: module.id,
+      currentModuleOrder: module.order,
+      positionSec: 0,
+      orbState: "idle"
+    }).catch(() => {
+      progressEventKey.current = null;
+    });
+  }, [module.audio, module.id, module.order, story.id]);
+
+  const transcript = useMemo(() => buildTranscript(module), [module]);
+  const activeTranscriptId = useMemo(() => {
+    const active = transcript.find((segment) => currentTime >= segment.startSec && currentTime < segment.endSec);
+    return active?.id ?? transcript.at(-1)?.id ?? null;
+  }, [currentTime, transcript]);
+
+  const seekTo = useCallback((timeSec: number) => {
+    const next = clamp(timeSec, 0, duration || module.audio?.durationSec || 0);
+    const element = audioRef.current;
+    if (element) element.currentTime = next;
+    setCurrentTime(next);
+    setOrbState(isPlaying ? "narrating" : "idle");
+  }, [duration, isPlaying, module.audio?.durationSec]);
+
+  const setPlaybackRate = useCallback((rate: number) => {
+    const next = clamp(rate, 0.7, 1.5);
+    setPlaybackRateState(next);
+    if (audioRef.current) audioRef.current.playbackRate = next;
+  }, []);
+
+  const playPause = useCallback(async () => {
+    const element = audioRef.current;
+    if (!element || !module.audio) return;
+    if (isPlaying) {
+      element.pause();
+      setIsPlaying(false);
+      setOrbState("listening");
+      return;
+    }
+    try {
+      setErrorMessage(null);
+      element.playbackRate = playbackRateState;
+      await element.play();
+      setIsPlaying(true);
+      setOrbState("narrating");
+    } catch (caught) {
+      setIsPlaying(false);
+      setOrbState("error");
+      setErrorMessage(caught instanceof Error ? caught.message : String(caught));
+    }
+  }, [isPlaying, module.audio, playbackRateState]);
+
+  const onLoadedMetadata = useCallback(() => {
+    const mediaDuration = audioRef.current?.duration;
+    if (mediaDuration && Number.isFinite(mediaDuration)) {
+      setDuration(mediaDuration);
+    }
+  }, []);
+
+  const onTimeUpdate = useCallback(() => {
+    setCurrentTime(audioRef.current?.currentTime ?? 0);
+  }, []);
+
+  const onEnded = useCallback(() => {
+    setIsPlaying(false);
+    setOrbState("listening");
+  }, []);
+
+  const onAudioError = useCallback(() => {
+    setIsPlaying(false);
+    setOrbState("error");
+    setErrorMessage("Audio could not be loaded.");
+  }, []);
+
+  return {
+    audioRef,
+    currentTime,
+    duration,
+    isPlaying,
+    playbackRate: playbackRateState,
+    orbState,
+    transcript,
+    activeTranscriptId,
+    canPlay: Boolean(module.audio),
+    errorMessage,
+    playPause,
+    seekTo,
+    setPlaybackRate,
+    onLoadedMetadata,
+    onTimeUpdate,
+    onEnded,
+    onAudioError
+  };
+}
+
+function buildTranscript(module: JourneyModule): TranscriptSegment[] {
+  const duration = Math.max(1, module.audio?.durationSec ?? 180);
+  if (module.audio?.sentenceTimings?.length) {
+    return module.audio.sentenceTimings.map((segment, index) => ({
+      id: `sentence-${index + 1}`,
+      text: segment.text,
+      startSec: segment.startSec,
+      endSec: segment.endSec
+    }));
+  }
+
+  const text = readableModuleText(module);
+  const sentences = splitSentences(text);
+  const secondsPerSentence = duration / Math.max(1, sentences.length);
+  return sentences.map((sentence, index) => ({
+    id: `sentence-${index + 1}`,
+    text: sentence,
+    startSec: index * secondsPerSentence,
+    endSec: index === sentences.length - 1 ? duration : (index + 1) * secondsPerSentence
+  }));
+}
+
+function readableModuleText(module: JourneyModule): string {
+  const source = module.ssmlScript
+    ?? [module.bridges?.intro, module.bodyNmd, module.bridges?.outro].filter(Boolean).join(" ");
+  return decodeEntities(source)
+    .replace(/<[^>]+>/gu, " ")
+    .replace(/^---[\s\S]*?---/u, " ")
+    .replace(/\[[a-z][a-z-]*(?::[^\]]+)?\]/giu, " ")
+    .replace(/\{[^}]+\}/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+
+function splitSentences(text: string): string[] {
+  const matches = text.match(/[^.!?]+[.!?]+(?:["')\]]+)?|[^.!?]+$/gu) ?? [];
+  return matches.map((sentence) => sentence.trim()).filter(Boolean).slice(0, 80);
+}
+
+function decodeEntities(value: string): string {
+  return value
+    .replace(/&quot;/gu, '"')
+    .replace(/&apos;/gu, "'")
+    .replace(/&gt;/gu, ">")
+    .replace(/&lt;/gu, "<")
+    .replace(/&amp;/gu, "&");
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}

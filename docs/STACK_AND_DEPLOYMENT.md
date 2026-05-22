@@ -71,6 +71,7 @@ ELEVENLABS_MODEL_ID=eleven_v3         # TTS model
 ELEVENLABS_OUTPUT_FORMAT=mp3_44100_128
 ELEVENLABS_TTS_MODE=auto              # auto | speech | dialogue
 ELEVENLABS_VOICE_MAP_JSON=            # Optional JSON: {"Ember":"voice_id"}
+ELEVENLABS_CHARACTER_VOICE_ALIASES=   # Optional comma order for character voices: Bella,Roger,Sarah
 
 # ───────────────────────── Firebase (web) ────────────────────────
 VITE_FIREBASE_API_KEY=

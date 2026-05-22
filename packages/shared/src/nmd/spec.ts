@@ -21,13 +21,35 @@ export const NMD_CHAPTER_METADATA_FIELDS = [
 ] as const;
 
 export const NMD_EXPRESSION_TAGS = [
+  "happy",
+  "sad",
+  "angry",
+  "annoyed",
+  "appalled",
+  "sarcastic",
+  "crying",
+  "elated",
   "whispering",
   "whispers",
+  "whisper",
   "laughing",
   "laughs",
+  "laughs harder",
+  "starts laughing",
+  "chuckles",
+  "wheezing",
+  "snorts",
   "sighs",
+  "sigh",
+  "frustrated sigh",
   "exhales",
+  "exhales sharply",
+  "inhales deeply",
   "gasps",
+  "happy gasp",
+  "clears throat",
+  "swallows",
+  "gulps",
   "excited",
   "excitedly",
   "curious",
@@ -37,18 +59,34 @@ export const NMD_EXPRESSION_TAGS = [
   "surprised",
   "mischievously",
   "cautiously",
+  "cheerfully",
+  "indecisive",
+  "quizzically",
   "warmly",
   "softly",
+  "muttering",
   "giggling",
   "footsteps",
+  "gentle footsteps",
   "door-creaks",
+  "door creaks",
   "wind-rustling",
+  "wind rustling",
   "leaves-rustling",
+  "leaves rustling",
   "soft-chime",
+  "soft chime",
   "coin-clinks",
+  "coin clinks",
   "distant-thunder",
+  "distant thunder",
   "page-turns",
-  "heartbeat"
+  "page turns",
+  "heartbeat",
+  "applause",
+  "clapping",
+  "short pause",
+  "long pause"
 ] as const;
 
 export const NMD_MOODS = [
@@ -66,6 +104,7 @@ export const NMD_DIRECTIVE_NAMES = [
   "emotion",
   "pace",
   "pitch",
+  "voice",
   "character",
   "pause",
   "soundscape",
@@ -101,6 +140,7 @@ export type NmdDirectiveKind =
   | "expression"
   | "pace"
   | "pitch"
+  | "voice"
   | "character"
   | "pause"
   | "soundscape"
@@ -185,6 +225,7 @@ export function classifyDirective(name: string, value?: string): NmdDirectiveKin
   if (name === "emotion" && value) return "emotion";
   if (name === "pace") return "pace";
   if (name === "pitch") return "pitch";
+  if (name === "voice") return "voice";
   if (name === "character") return "character";
   if (name === "pause") return "pause";
   if (name === "soundscape") return "soundscape";

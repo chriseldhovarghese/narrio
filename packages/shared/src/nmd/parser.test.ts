@@ -112,6 +112,17 @@ describe("parseInlineContent", () => {
     expect(nodes[0]).toMatchObject({ type: "directive", kind: "character", value: "dragon" });
   });
 
+  it("parses voice directives", () => {
+    const nodes = parseInlineContent("[voice: Bella] Hello");
+    expect(nodes[0]).toMatchObject({ type: "directive", kind: "voice", value: "Bella" });
+  });
+
+  it("parses ElevenLabs multiword audio tags", () => {
+    const nodes = parseInlineContent("[clears throat] Hello [gentle footsteps]there");
+    expect(nodes[0]).toMatchObject({ type: "directive", kind: "expression", name: "clears throat" });
+    expect(nodes[2]).toMatchObject({ type: "directive", kind: "expression", name: "gentle footsteps" });
+  });
+
   it("parses pause directives", () => {
     const nodes = parseInlineContent("[pause: medium] Hello");
     expect(nodes[0]).toMatchObject({ type: "directive", kind: "pause", value: "medium" });
@@ -150,6 +161,10 @@ describe("stripNarrioDirectives", () => {
     expect(stripNarrioDirectives("Hello [whispering] there")).toBe("Hello  there");
   });
 
+  it("removes ElevenLabs multiword audio tags", () => {
+    expect(stripNarrioDirectives("Hello [clears throat] there")).toBe("Hello  there");
+  });
+
   it("removes chapter metadata lines", () => {
     expect(stripNarrioDirectives("{mood: cozy}\nHello")).toBe("Hello");
   });
@@ -178,6 +193,23 @@ describe("compileNmd", () => {
 
   it("matches fixture output for character and pitch", () => {
     expect(compileNmd(readFixture("character-pitch.nmd")).ssml).toBe(readFixture("character-pitch.ssml"));
+  });
+
+  it("compiles voice directives and multiword audio tags", () => {
+    const result = compileNmd(`---
+title: Test
+author: Test
+ageRange: 5-7
+defaultVoice: narrator
+defaultPace: 1.0
+defaultMood: cozy
+---
+
+# Chapter 1
+[voice: Bella][clears throat]Hello there.`);
+
+    expect(result.ssml).toContain('<voice name="Bella">');
+    expect(result.ssml).toContain("[clears throat] Hello there.");
   });
 
   it("collects unknown directives without failing", () => {

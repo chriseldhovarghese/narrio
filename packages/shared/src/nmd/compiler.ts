@@ -200,6 +200,10 @@ function applyDirective(
     case "pitch":
       state.pitch = node.value;
       return;
+    case "voice":
+      state.voice = node.value ?? state.voice;
+      state.character = undefined;
+      return;
     case "character":
       state.character = node.value;
       return;

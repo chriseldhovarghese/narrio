@@ -102,6 +102,12 @@ export interface RunTrackAGenerateOptions {
   onEvent?: (event: AgentEvent) => void;
 }
 
+export interface CharacterVoiceProfile {
+  name: string;
+  voiceHint: string;
+  description: string;
+}
+
 export interface RunTrackAGenerateResult {
   job: TrackAGenerateJob;
   structuredNmd: string;
@@ -221,7 +227,13 @@ export async function runTrackAGenerate(
 
   emit("ENRICHING", "Enriching chapters with TTS metadata.");
   const enrichedChunks: EnricherOutput[] = [];
-  const enrichedNmd = await enrichStructuredNmd(workingNmd, options, enrichFn, enrichedChunks);
+  const enrichedNmd = await enrichStructuredNmd(
+    workingNmd,
+    options,
+    enrichFn,
+    enrichedChunks,
+    buildCharacterVoiceProfiles(structured.metadata.detectedCharacters)
+  );
 
   emit("COMPILING", "Compiling enriched NMD to SSML.");
   const compiled = compileNmd(enrichedNmd);
@@ -244,7 +256,8 @@ async function enrichStructuredNmd(
   nmd: string,
   options: RunTrackAGenerateOptions,
   enrichFn: (input: EnricherInput) => Promise<EnricherOutput>,
-  capturedChunks: EnricherOutput[]
+  capturedChunks: EnricherOutput[],
+  characters: CharacterVoiceProfile[] = []
 ): Promise<string> {
   const document = parseNmd(nmd);
   const frontmatterMatch = nmd.match(/^---[\s\S]*?---/u);
@@ -267,7 +280,7 @@ async function enrichStructuredNmd(
           chunkText,
           chapterContext,
           ...(previousTail ? { previousChunkTail: previousTail } : {}),
-          characters: [],
+          characters,
           ageRange: options.job.ageRange
         });
         capturedChunks.push(enriched);
@@ -279,6 +292,24 @@ async function enrichStructuredNmd(
   }
 
   return lines.join("\n").trim();
+}
+
+export function buildCharacterVoiceProfiles(
+  characterNames: readonly string[],
+  env: Record<string, string | undefined> = process.env
+): CharacterVoiceProfile[] {
+  const names = [...new Set(characterNames.map((name) => sanitizeCharacterName(name)).filter(Boolean))].slice(0, 12);
+  if (names.length === 0) return [];
+
+  const aliases = readCharacterVoiceAliases(env);
+  return names.map((name, index) => {
+    const voiceHint = aliases[index % aliases.length] ?? slugifyVoiceAlias(name);
+    return {
+      name,
+      voiceHint,
+      description: `Story character assigned to ElevenLabs voice alias ${voiceHint}.`
+    };
+  });
 }
 
 export async function runTrackBImport(options: RunTrackBImportOptions): Promise<RunTrackBImportResult> {
@@ -435,4 +466,69 @@ function filenameToTitle(fileName: string): string {
 
 function tail(value: string, maxCharacters: number): string {
   return value.length <= maxCharacters ? value : value.slice(value.length - maxCharacters);
+}
+
+function readCharacterVoiceAliases(env: Record<string, string | undefined>): string[] {
+  const explicit = parseAliasList(env.NARRIO_CHARACTER_VOICE_ALIASES ?? env.ELEVENLABS_CHARACTER_VOICE_ALIASES);
+  if (explicit.length > 0) return explicit;
+
+  const mapAliases = readAliasesFromVoiceMap(env);
+  if (mapAliases.length > 0) return mapAliases;
+
+  return ["Bella", "Roger", "Sarah", "Laura", "Charlie", "Callum", "River", "Harry", "Liam"];
+}
+
+function parseAliasList(value: string | undefined): string[] {
+  if (!value?.trim()) return [];
+  return [...new Set(
+    value
+      .split(",")
+      .map((entry) => sanitizeVoiceAlias(entry))
+      .filter(Boolean)
+  )];
+}
+
+function readAliasesFromVoiceMap(env: Record<string, string | undefined>): string[] {
+  const raw = env.ELEVENLABS_VOICE_MAP_JSON ?? env.ELEVENLABS_VOICE_MAP;
+  if (!raw?.trim()) return [];
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return [];
+    const defaultVoiceIds = new Set([
+      env.ELEVENLABS_VOICE_ID_DEFAULT,
+      env.ELEVENLABS_DEFAULT_VOICE_ID,
+      env.ELEVENLABS_VOICE_ID
+    ].map((value) => value?.trim()).filter((value): value is string => Boolean(value)));
+
+    const aliases: string[] = [];
+    for (const [key, value] of Object.entries(parsed)) {
+      const alias = sanitizeVoiceAlias(key);
+      if (!alias || isReservedVoiceAlias(alias)) continue;
+      if (typeof value === "string" && defaultVoiceIds.has(value.trim())) continue;
+      aliases.push(alias);
+    }
+    return [...new Set(aliases)];
+  } catch {
+    return [];
+  }
+}
+
+function sanitizeCharacterName(value: string): string {
+  return value.replace(/[\r\n:[\]{}]/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 80);
+}
+
+function sanitizeVoiceAlias(value: string): string {
+  const normalized = value.replace(/[\r\n:[\]{}]/gu, " ").replace(/\s+/gu, " ").trim();
+  return /^[A-Za-z][A-Za-z0-9 _-]{0,48}$/u.test(normalized) ? normalized : "";
+}
+
+function isReservedVoiceAlias(alias: string): boolean {
+  return ["default", "narrator", "narrator warm", "narrator-warm", "narrator soft", "narrator-soft"].includes(
+    alias.toLowerCase()
+  );
+}
+
+function slugifyVoiceAlias(value: string): string {
+  return value.trim().toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-|-$/gu, "") || "character";
 }

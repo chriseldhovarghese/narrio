@@ -126,6 +126,20 @@ export {
 } from "./export/index.js";
 
 export {
+  generateAnimatedCoverSvg,
+  sanitizeCoverSvg,
+  SvgSanitizeError,
+  buildCoverPrompt,
+  paletteForMood,
+  type CoverArtAgentInput,
+  type CoverArtAgentOptions,
+  type CoverArtAgentResult,
+  type SanitizeOptions,
+  type SanitizeResult,
+  type BuildCoverPromptInput
+} from "./cover/index.js";
+
+export {
   MAX_MODULE_NMD_CHARACTERS,
   modularizeNmd,
   modularizer,

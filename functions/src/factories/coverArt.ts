@@ -1,8 +1,21 @@
 import type { CoverArtRequest, CoverArtResult, Mood } from "@narrio/shared";
+import {
+  generateAnimatedCoverSvg,
+  type CoverArtAgentInput,
+  type CoverArtAgentOptions,
+  type CoverArtAgentResult
+} from "@narrio/relay/pipeline";
 
 export interface DefaultCoverArtOptions {
   bucket?: CoverBucket;
   now?: () => Date;
+}
+
+export interface StoryCoverArtOptions extends DefaultCoverArtOptions {
+  animatedGenerator?: (
+    input: CoverArtAgentInput,
+    options?: CoverArtAgentOptions
+  ) => Promise<CoverArtAgentResult>;
 }
 
 export interface RenderedDefaultCover {
@@ -84,12 +97,50 @@ export async function createDefaultCoverArt(
   options: DefaultCoverArtOptions = {}
 ): Promise<CoverArtResult> {
   const rendered = renderDefaultCoverArt(request);
+  return persistCoverSvg(rendered, options, "default-gradient");
+}
 
+export async function createStoryCoverArt(
+  request: CoverArtRequest,
+  options: StoryCoverArtOptions = {}
+): Promise<CoverArtResult> {
+  const generator = options.animatedGenerator ?? generateAnimatedCoverSvg;
+  try {
+    const generated = await generator({
+      storyId: request.storyId,
+      title: request.title,
+      synopsis: request.synopsis ?? "",
+      ...(request.mood ? { mood: request.mood } : {}),
+      ...(request.ageRange ? { ageRange: request.ageRange } : {})
+    });
+    return await persistCoverSvg(
+      {
+        svg: generated.svg,
+        storagePath: `covers/${request.uid}/${request.storyId}.svg`,
+        contentType: "image/svg+xml"
+      },
+      options,
+      "animated-svg"
+    );
+  } catch (caught) {
+    console.warn("Animated cover generation failed; using default cover.", {
+      storyId: request.storyId,
+      error: caught instanceof Error ? caught.message : String(caught)
+    });
+    return createDefaultCoverArt(request, options);
+  }
+}
+
+async function persistCoverSvg(
+  rendered: RenderedDefaultCover,
+  options: DefaultCoverArtOptions,
+  generator: CoverArtResult["generator"]
+): Promise<CoverArtResult> {
   if (!options.bucket) {
     return {
       imageUrl: svgToDataUri(rendered.svg),
       storagePath: rendered.storagePath,
-      generator: "default-gradient",
+      generator,
       inline: true
     };
   }
@@ -109,7 +160,7 @@ export async function createDefaultCoverArt(
   return {
     imageUrl,
     storagePath: rendered.storagePath,
-    generator: "default-gradient",
+    generator,
     inline: imageUrl.startsWith("data:")
   };
 }

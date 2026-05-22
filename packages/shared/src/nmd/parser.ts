@@ -35,7 +35,7 @@ export function stripNarrioDirectives(source: string): string {
   return normalizeSource(source)
     .replace(/^\s*---\n[\s\S]*?\n---\n?/u, (match) => match)
     .replace(/^\{[^{}\n]*\}\n?/gmu, "")
-    .replace(/\[[a-z][a-z-]*(?::[^\]]+)?\]/g, "")
+    .replace(/\[[a-z][a-z0-9-]*(?:\s+[a-z0-9-]+)*(?::[^\]]+)?\]/giu, "")
     .replaceAll(NMD_SENTENCE_BREAK, "")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
@@ -44,7 +44,7 @@ export function stripNarrioDirectives(source: string): string {
 
 export function parseInlineContent(raw: string): NmdInlineNode[] {
   const nodes: NmdInlineNode[] = [];
-  const pattern = /\[[a-z][a-z-]*(?::[^\]]+)?\]/g;
+  const pattern = /\[[a-z][a-z0-9-]*(?:\s+[a-z0-9-]+)*(?::[^\]]+)?\]/giu;
   let cursor = 0;
 
   while (cursor < raw.length) {
@@ -237,10 +237,11 @@ function parseChapterMetadataLine(line: string): NmdChapterMetadata {
 function parseDirectiveNode(raw: string): NmdDirectiveNode {
   const inner = raw.slice(1, -1).trim();
   const separatorIndex = inner.indexOf(":");
-  const name = (separatorIndex === -1 ? inner : inner.slice(0, separatorIndex)).trim();
+  const name = (separatorIndex === -1 ? inner : inner.slice(0, separatorIndex)).trim().toLowerCase().replace(/\s+/gu, " ");
   const value = separatorIndex === -1 ? undefined : inner.slice(separatorIndex + 1).trim();
+  const kind = classifyDirective(name, value);
 
-  if (!isValidDirectiveName(name)) {
+  if (!isValidDirectiveName(name) && kind === "unknown") {
     return {
       type: "directive",
       raw,
@@ -254,7 +255,7 @@ function parseDirectiveNode(raw: string): NmdDirectiveNode {
     type: "directive",
     raw,
     name,
-    kind: classifyDirective(name, value),
+    kind,
     value
   };
 }

@@ -1,8 +1,22 @@
-import { AlertTriangle, ArrowLeft, Clock3, LoaderCircle } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Clock3, LoaderCircle, MoveRight } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { formatDuration } from "../components/library/StoryCard.js";
-import { ModuleAudioPlayer } from "../components/playback/ModuleAudioPlayer.js";
+import type { PlaybackToolArgs } from "@narrio/shared";
+import { ChatRail } from "../components/playback/ChatRail.js";
+import { PlayerControls } from "../components/playback/PlayerControls.js";
+import { RealtimeOrb } from "../components/playback/RealtimeOrb.js";
+import { Transcription } from "../components/playback/Transcription.js";
+import { VoiceModulation } from "../components/playback/VoiceModulation.js";
+import { formatTimestamp } from "../components/playback/time.js";
+import { useModulePlayback } from "../hooks/useModulePlayback.js";
 import { useStory } from "../hooks/useStory.js";
+import {
+  initialPlaybackMessages,
+  runLocalPlaybackTool,
+  startRealtimePlaybackSession,
+  type PlaybackRailMessage,
+  type RealtimePlaybackSession
+} from "../services/realtimePlayback.js";
 import "./module.css";
 
 export function Module() {
@@ -47,64 +61,193 @@ export function Module() {
     );
   }
 
-  const nextModule = modules.find((item) => item.order === module.order + 1 && item.status === "READY" && item.audio);
-  const previousModule = modules.find((item) => item.order === module.order - 1 && item.status === "READY" && item.audio);
+  return <ModuleRuntime story={story} module={module} modules={modules} />;
+}
+
+function ModuleRuntime({
+  story,
+  module,
+  modules
+}: {
+  story: NonNullable<ReturnType<typeof useStory>["story"]>;
+  module: NonNullable<ReturnType<typeof useStory>["modules"][number]>;
+  modules: ReturnType<typeof useStory>["modules"];
+}) {
+  const playback = useModulePlayback({ story, module });
+  const [session, setSession] = useState<RealtimePlaybackSession | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(false);
+  const [messages, setMessages] = useState<PlaybackRailMessage[]>(() => initialPlaybackMessages(module.name));
+
+  useEffect(() => {
+    let active = true;
+    setSession(null);
+    setSessionLoading(true);
+    setMessages(initialPlaybackMessages(module.name));
+    void startRealtimePlaybackSession({ storyId: story.id, moduleId: module.id })
+      .then((nextSession) => {
+        if (!active) return;
+        setSession(nextSession);
+      })
+      .catch((caught: unknown) => {
+        if (!active) return;
+        setSession({
+          sessionId: "local-runtime",
+          provider: "stub",
+          storyId: story.id,
+          moduleId: module.id,
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+          fallbackReason: caught instanceof Error ? caught.message : String(caught)
+        });
+      })
+      .finally(() => {
+        if (active) setSessionLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [module.id, module.name, story.id]);
+
+  const nextModule = modules.find((item) => item.order === module.order + 1);
+  const previousModule = modules.find((item) => item.order === module.order - 1);
+  const moduleDuration = playback.duration || module.audio?.durationSec || 0;
+  const percent = moduleDuration ? Math.min(100, Math.round((playback.currentTime / moduleDuration) * 100)) : 0;
+
+  const statusCopy = useMemo(() => {
+    if (!module.audio) return `Audio is ${module.status.toLowerCase()}.`;
+    if (playback.isPlaying) return `Reading ${formatTimestamp(playback.currentTime)} of ${formatTimestamp(moduleDuration)}.`;
+    return "Ready to play.";
+  }, [module.audio, module.status, moduleDuration, playback.currentTime, playback.isPlaying]);
+
+  const onUserMessage = (text: string) => {
+    const userMessage: PlaybackRailMessage = {
+      id: `user-${Date.now()}`,
+      role: "user",
+      text,
+      at: Date.now()
+    };
+    const assistantMessage: PlaybackRailMessage = {
+      id: `assistant-${Date.now()}`,
+      role: "assistant",
+      text: "I’m on this passage. Tell me what should change.",
+      at: Date.now()
+    };
+    setMessages((current) => [...current, userMessage, assistantMessage]);
+  };
+
+  const onTool = (tool: PlaybackToolArgs) => {
+    if (tool.name === "pause_narration" && playback.isPlaying) {
+      void playback.playPause();
+    }
+    if (tool.name === "resume_narration" && !playback.isPlaying) {
+      if (tool.args.fromTimestampSec !== undefined) playback.seekTo(tool.args.fromTimestampSec);
+      void playback.playPause();
+    }
+    if (tool.name === "seek_to") playback.seekTo(tool.args.timestampSec);
+    setMessages((current) => [...current, runLocalPlaybackTool(tool)]);
+  };
 
   return (
     <section className="module-shell" aria-labelledby="module-title">
-      <Link to={`/stories/${story.id}`} className="story-back">
+      <Link to={`/stories/${story.id}`} className="story-back module-back">
         <ArrowLeft size={17} aria-hidden="true" />
         Journey
       </Link>
 
-      <div className="module-stage">
-        <div className="module-stage__main">
-          <p className="eyebrow">Module {module.order}</p>
-          <h1 id="module-title">{module.name}</h1>
-          <p>{module.summary || "No summary has been written for this module."}</p>
+      <div className="playback-grid">
+        <main className="playback-main">
+          <div className="playback-main__header">
+            <div>
+              <p className="eyebrow">Module {module.order}</p>
+              <h1 id="module-title">{module.name}</h1>
+              <p>{module.summary || "No summary has been written for this module."}</p>
+            </div>
+            <div className="playback-main__status" aria-label="Playback status">
+              <span>{percent}%</span>
+              <p>{statusCopy}</p>
+            </div>
+          </div>
+
+          <div className="orb-stage">
+            <RealtimeOrb state={playback.orbState} label="Realtime narrator" />
+            <div className="orb-stage__context">
+              <span>Realtime layer</span>
+              <strong>{session?.provider === "elevenlabs" ? "ElevenLabs agent" : session?.provider === "openai" ? "OpenAI fallback" : "Local tools"}</strong>
+              <p>Narration channel active. Scene tools are standing by.</p>
+            </div>
+          </div>
 
           {module.audio ? (
-            <ModuleAudioPlayer audio={module.audio} />
-          ) : (
-            <div className="module-audio-missing" role="status">
+            <audio
+              ref={playback.audioRef}
+              preload="metadata"
+              src={module.audio.url}
+              onLoadedMetadata={playback.onLoadedMetadata}
+              onTimeUpdate={playback.onTimeUpdate}
+              onEnded={playback.onEnded}
+              onError={playback.onAudioError}
+            >
+              <a href={module.audio.url}>Open audio</a>
+            </audio>
+          ) : null}
+
+          <PlayerControls
+            module={module}
+            currentTime={playback.currentTime}
+            duration={playback.duration}
+            isPlaying={playback.isPlaying}
+            playbackRate={playback.playbackRate}
+            canPlay={playback.canPlay}
+            onPlayPause={() => void playback.playPause()}
+            onSeek={playback.seekTo}
+            onRateChange={playback.setPlaybackRate}
+          />
+
+          {playback.errorMessage && (
+            <div className="module-audio-missing" role="alert">
               <AlertTriangle size={18} aria-hidden="true" />
-              Module audio is not ready. Current status: {module.status}.
+              {playback.errorMessage}
             </div>
           )}
 
-          <div className="module-nav">
+          <div className="playback-main__lower">
+            <Transcription segments={playback.transcript} activeId={playback.activeTranscriptId} onSeek={playback.seekTo} />
+            <VoiceModulation
+              voiceId={module.voiceParams?.voiceId ?? ""}
+              playbackRate={playback.playbackRate}
+              onPlaybackRateChange={playback.setPlaybackRate}
+              onRequestRegenerate={(style) => onTool({ name: "regenerate_tts", args: { moduleId: module.id, style } })}
+            />
+          </div>
+
+          <div className="module-nav module-nav--runtime">
             {previousModule ? (
               <Link to={`/stories/${story.id}/modules/${previousModule.id}`}>Previous</Link>
             ) : (
               <span aria-disabled="true">Previous</span>
             )}
             {nextModule ? (
-              <Link to={`/stories/${story.id}/modules/${nextModule.id}`}>Next</Link>
+              <Link to={`/stories/${story.id}/modules/${nextModule.id}`}>
+                Next <MoveRight size={15} aria-hidden="true" />
+              </Link>
             ) : (
               <span aria-disabled="true">Next</span>
             )}
-          </div>
-        </div>
-
-        <aside className="module-stage__rail">
-          <p className="eyebrow">Playback</p>
-          <h2>{story.title}</h2>
-          <div className="module-facts">
             <span>
               <Clock3 size={15} aria-hidden="true" />
-              {module.audio ? formatDuration(module.audio.durationSec) : "Awaiting audio"}
+              {moduleDuration ? formatTimestamp(moduleDuration) : "Awaiting audio"}
             </span>
-            <span>{module.status}</span>
-            <span>{module.voiceParams?.voiceId ?? "Default voice"}</span>
           </div>
-          {module.bridges && (
-            <div className="module-bridges">
-              <h3>Bridge copy</h3>
-              <p>{module.bridges.intro}</p>
-              <p>{module.bridges.outro}</p>
-            </div>
-          )}
-        </aside>
+        </main>
+
+        <ChatRail
+          session={session}
+          sessionLoading={sessionLoading}
+          messages={messages}
+          onMessage={onUserMessage}
+          onTool={onTool}
+          currentTime={playback.currentTime}
+          moduleId={module.id}
+        />
       </div>
     </section>
   );

@@ -130,7 +130,12 @@ describe("createStoryFromJob", () => {
     const result = await createStoryFromJob({
       firestore: firestore as unknown as Firestore,
       storage: storage as unknown as Storage,
-      jobId: "job-1"
+      jobId: "job-1",
+      coverGenerator: async () => ({
+        svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1800"><circle cx="600" cy="900" r="120"><animate attributeName="opacity" values="0.5;1;0.5" dur="20s" repeatCount="indefinite"/></circle></svg>',
+        bytes: 209,
+        droppedPatterns: []
+      })
     });
 
     expect(result.created).toBe(true);
@@ -142,6 +147,7 @@ describe("createStoryFromJob", () => {
     expect(story?.["source"]).toBe("create");
     expect(story?.["coverStoragePath"]).toBe("covers/user-1/stories-1.svg");
     expect(story?.["estimatedDurationSec"]).toBeGreaterThan(0);
+    expect(storage.fakeBucket.files.get("covers/user-1/stories-1.svg")?.saved).toContain("<animate");
 
     expect(firestore.docs.get("generationJobs/job-1")?.["storyId"]).toBe("stories-1");
     expect(firestore.docs.get("sessions/session-1")?.["status"]).toBe("COMPLETED");

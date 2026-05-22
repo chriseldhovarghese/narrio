@@ -92,6 +92,27 @@ describe("ElevenLabsTtsClient", () => {
     });
   });
 
+  it("does not silently flatten oversized multi-voice dialogue into one voice", async () => {
+    const fetch = vi.fn(async () => okAudioResponse("mp3-bytes", "audio/mpeg")) satisfies ElevenLabsFetch;
+    const longRequest: TtsRequest = {
+      ...request,
+      ssml: `<speak><voice name="narrator">${"narrator ".repeat(180)}</voice><voice name="ember">${"ember ".repeat(180)}</voice></speak>`
+    };
+    const client = createElevenLabsTtsClient({
+      apiKey: "test-key",
+      defaultVoiceId: "voice-default-123456",
+      voiceIdMap: {
+        narrator: "voice-narrator-123456",
+        ember: "voice-ember-123456"
+      },
+      maxDialogueCharacters: 200,
+      fetch
+    });
+
+    await expect(client.synthesize(longRequest)).rejects.toThrow(/Split this module/u);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("fails clearly when required ElevenLabs config is missing", () => {
     expect(() => createElevenLabsTtsClient({ apiKey: "", defaultVoiceId: "voice-default" })).toThrow(
       /ELEVENLABS_API_KEY/u

@@ -31,7 +31,7 @@ interface CompileParagraphResult {
 }
 
 const DIRECTIVE_TOKEN_PATTERN =
-  /\[[a-z][a-z-]*(?::[^\]]+)?\]|<\/?(?:voice|pause|break|mood|prosody)\b[^>]*\/?>|\u23b5/giu;
+  /\[[a-z][a-z0-9-]*(?:\s+[a-z0-9-]+)*(?::[^\]]+)?\]|<\/?(?:voice|pause|break|mood|prosody)\b[^>]*\/?>|\u23b5/giu;
 
 export function formatTtsSsml(input: FormatTtsSsmlInput): string {
   const initialState = createInitialState(input.defaultVoice);
@@ -164,7 +164,7 @@ function renderParagraph(raw: string, initialState: FormatterState): CompilePara
         const result = applyDirective(parsed, state, frames);
         state = result.state;
         if (result.ssml) {
-          parts.push(result.ssml);
+          parts.push(isAudioTagText(result.ssml) ? renderTextWithState(result.ssml, state) : result.ssml);
         }
       }
     }
@@ -181,6 +181,10 @@ function renderParagraph(raw: string, initialState: FormatterState): CompilePara
     ssml: `<p>${parts.join("")}</p>`,
     finalState: state
   };
+}
+
+function isAudioTagText(value: string): boolean {
+  return /^\[[^\]]+\]\s*$/u.test(value);
 }
 
 function applyDirective(

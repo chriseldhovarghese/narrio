@@ -161,18 +161,13 @@ export class ElevenLabsTtsClient implements TtsClient {
       voice_id: this.resolveVoiceId(segment.voiceName)
     }));
     const totalCharacters = totalInputCharacters(dialogueInputs);
-    const shouldUseDialogue =
-      this.mode === "dialogue"
-      || (
-        this.mode === "auto"
-        && hasMultipleDialogueTurns(dialogueInputs)
-        && totalCharacters <= this.maxDialogueCharacters
-      );
+    const hasDialogueTurns = hasMultipleDialogueTurns(dialogueInputs);
+    const shouldUseDialogue = this.mode === "dialogue" || (this.mode === "auto" && hasDialogueTurns);
 
     if (shouldUseDialogue) {
       if (totalCharacters > this.maxDialogueCharacters) {
         throw new Error(
-          `ElevenLabs Text to Dialogue input is ${totalCharacters} characters; max configured reliable size is ${this.maxDialogueCharacters}.`
+          `ElevenLabs Text to Dialogue input is ${totalCharacters} characters; max configured reliable size is ${this.maxDialogueCharacters}. Split this module instead of flattening character voices into one narrator.`
         );
       }
       return this.synthesizeDialogue(request, dialogueInputs);

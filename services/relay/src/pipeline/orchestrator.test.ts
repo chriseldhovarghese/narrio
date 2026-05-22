@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   assembleTrackBNmd,
+  buildCharacterVoiceProfiles,
   runTrackAGenerate,
   runTrackBImport,
   splitTextForEnrichment,
@@ -104,6 +105,13 @@ describe("runTrackAGenerate", () => {
     expect(result.needsReview).toBe(false);
     expect(result.rerunCount).toBe(0);
     expect(result.enrichedNmd).toContain("[emotion: curious]Ember opened");
+    expect(enrichChunk.mock.calls[0]?.[0].characters).toEqual([
+      {
+        name: "Ember",
+        voiceHint: "Bella",
+        description: "Story character assigned to ElevenLabs voice alias Bella."
+      }
+    ]);
     expect(result.compiled.ssml).toContain("<speak>");
     expect(result.events.map((event) => event.status)).toEqual([
       "STRUCTURING",
@@ -218,6 +226,34 @@ describe("runTrackAGenerate", () => {
     expect(result.needsReview).toBe(true);
     expect(result.job.status).toBe("NEEDS_REVIEW");
     expect(result.events.map((event) => event.status)).toContain("NEEDS_REVIEW");
+  });
+});
+
+describe("buildCharacterVoiceProfiles", () => {
+  it("assigns detected characters to configured non-default ElevenLabs voice aliases", () => {
+    expect(
+      buildCharacterVoiceProfiles(["Ember", "Mira"], {
+        ELEVENLABS_VOICE_ID_DEFAULT: "voice-george",
+        ELEVENLABS_VOICE_MAP_JSON: JSON.stringify({
+          default: "voice-george",
+          narrator: "voice-george",
+          George: "voice-george",
+          Bella: "voice-bella",
+          Roger: "voice-roger"
+        })
+      })
+    ).toEqual([
+      {
+        name: "Ember",
+        voiceHint: "Bella",
+        description: "Story character assigned to ElevenLabs voice alias Bella."
+      },
+      {
+        name: "Mira",
+        voiceHint: "Roger",
+        description: "Story character assigned to ElevenLabs voice alias Roger."
+      }
+    ]);
   });
 });
 

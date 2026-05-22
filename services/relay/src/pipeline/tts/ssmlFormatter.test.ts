@@ -5,6 +5,7 @@ import {
   isValidSsml,
   textContentFromSsml
 } from "./ssmlFormatter.js";
+import { parseElevenLabsSsmlSegments } from "./elevenLabsTts.js";
 
 const SAMPLE_NMD = `---
 title: Ember Finds the Moon
@@ -56,6 +57,21 @@ describe("formatTtsSsml", () => {
 
     expect(ssml).toContain('<break time="600ms"/>');
     expect(ssml).toContain('<voice name="luna">');
+    expect(isValidSsml(ssml)).toBe(true);
+  });
+
+  it("preserves ElevenLabs v3 multiword audio tags in voice turns", () => {
+    const ssml = formatTtsSsml({
+      moduleNmd: "[voice: Bella][clears throat]Hello there. [gentle footsteps]The hallway answered.",
+      bridges: { intro: "", outro: "" }
+    });
+
+    expect(parseElevenLabsSsmlSegments(ssml, "default")).toEqual([
+      {
+        voiceName: "Bella",
+        text: "[clears throat] Hello there. [gentle footsteps] The hallway answered."
+      }
+    ]);
     expect(isValidSsml(ssml)).toBe(true);
   });
 

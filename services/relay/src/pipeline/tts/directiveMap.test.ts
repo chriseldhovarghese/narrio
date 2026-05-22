@@ -44,6 +44,13 @@ describe("directiveMap", () => {
     expect(result.state.prosody).toMatchObject({ rate: "90%", volume: "soft" });
   });
 
+  it("preserves ElevenLabs v3 multiword audio tags", () => {
+    const directive = parseDirectiveToken("[clears throat]");
+    expect(directive).toBeDefined();
+    const result = applyBracketDirective(directive!, { prosody: {} });
+    expect(result.ssml).toBe("[clears throat] ");
+  });
+
   it("escapes rendered text and attributes", () => {
     expect(renderTextWithState('A < B & "quoted"', { voice: 'A "Voice"', prosody: {} })).toBe(
       '<voice name="A &quot;Voice&quot;">A &lt; B &amp; "quoted"</voice>'

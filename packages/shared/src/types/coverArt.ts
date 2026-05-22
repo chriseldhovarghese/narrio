@@ -1,12 +1,13 @@
 import type { Mood } from "./_common.js";
 
-export type CoverArtGenerator = "default-gradient" | "imagen" | "user-upload";
+export type CoverArtGenerator = "default-gradient" | "animated-svg" | "imagen" | "user-upload";
 
 export interface CoverArtRequest {
   storyId: string;
   title: string;
   synopsis?: string;
   mood?: Mood;
+  ageRange?: string;
   uid: string;
   preferredGenerator?: CoverArtGenerator;
 }

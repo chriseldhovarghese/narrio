@@ -13,7 +13,7 @@ import { buildModularizerPrompt } from "./prompts.js";
 import type { LlmModuleSlice, ModularizerInput, ModularizerOptions, TextUnit } from "./types.js";
 
 const WORDS_PER_SECOND_ESTIMATE = 2.6;
-export const MAX_MODULE_NMD_CHARACTERS = 3_200;
+export const MAX_MODULE_NMD_CHARACTERS = 1_600;
 const MAX_NAME_LENGTH = 64;
 const FALLBACK_NAMES = [
   "The Opening Thread",

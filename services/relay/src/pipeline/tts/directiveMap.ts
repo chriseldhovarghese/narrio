@@ -42,6 +42,26 @@ const MOOD_PROSODY: Readonly<Record<SsmlMood, ProsodyAttributes>> = {
 const NAMED_RATES = new Set(["x-slow", "slow", "medium", "fast", "x-fast", "default"]);
 const NAMED_PITCHES = new Set(["x-low", "low", "medium", "high", "x-high", "default"]);
 const NAMED_VOLUMES = new Set(["silent", "x-soft", "soft", "medium", "loud", "x-loud", "default"]);
+const AUDIO_EVENT_TAGS = new Set([
+  "applause",
+  "clapping",
+  "clears throat",
+  "coin clinks",
+  "distant thunder",
+  "door creaks",
+  "footsteps",
+  "gentle footsteps",
+  "gulps",
+  "heartbeat",
+  "inhales deeply",
+  "leaves rustling",
+  "long pause",
+  "page turns",
+  "short pause",
+  "soft chime",
+  "swallows",
+  "wind rustling"
+]);
 
 export function applyBracketDirective(
   directive: ParsedDirective,
@@ -78,26 +98,53 @@ export function applyBracketDirective(
     case "dramatic":
     case "bedtime":
     case "whispered":
-    case "curious":
       return { state: mergeProsody(state, MOOD_PROSODY[directive.name]) };
+    case "curious":
+      return { state: mergeProsody(state, MOOD_PROSODY.curious), ssml: renderAudioTag(directive.name) };
     case "whispering":
     case "whispers":
+    case "whisper":
       return { state: mergeProsody(state, MOOD_PROSODY.whispered), ssml: renderAudioTag(directive.name) };
     case "laughing":
     case "laughs":
+    case "laughs harder":
+    case "starts laughing":
     case "giggling":
+    case "chuckles":
+    case "wheezing":
+    case "snorts":
       return { state: mergeProsody(state, MOOD_PROSODY.laughing), ssml: renderAudioTag(directive.name) };
     case "excited":
     case "excitedly":
+    case "elated":
       return { state: mergeProsody(state, MOOD_PROSODY.excited), ssml: renderAudioTag(directive.name) };
     case "curiously":
       return { state: mergeProsody(state, MOOD_PROSODY.curious), ssml: renderAudioTag(directive.name) };
     case "sighs":
+    case "sigh":
+    case "frustrated sigh":
     case "exhales":
+    case "exhales sharply":
       return { state: mergeProsody(state, { rate: "90%", pitch: "-1st", volume: "soft" }), ssml: renderAudioTag(directive.name) };
     case "gasps":
+    case "happy gasp":
     case "surprised":
       return { state: mergeProsody(state, { rate: "104%", pitch: "+1st" }), ssml: renderAudioTag(directive.name) };
+    case "crying":
+    case "sad":
+      return { state: mergeProsody(state, { rate: "88%", pitch: "-2st", volume: "soft" }), ssml: renderAudioTag(directive.name) };
+    case "happy":
+    case "cheerfully":
+      return { state: mergeProsody(state, { rate: "104%", pitch: "+1st" }), ssml: renderAudioTag(directive.name) };
+    case "angry":
+    case "annoyed":
+    case "appalled":
+      return { state: mergeProsody(state, { rate: "104%", pitch: "+1st", volume: "loud" }), ssml: renderAudioTag(directive.name) };
+    case "sarcastic":
+    case "muttering":
+    case "quizzically":
+    case "indecisive":
+      return { state: mergeProsody(state, { rate: "97%", pitch: "-1st" }), ssml: renderAudioTag(directive.name) };
     case "nervous":
     case "cautiously":
       return { state: mergeProsody(state, { rate: "96%", pitch: "+1st", volume: "soft" }), ssml: renderAudioTag(directive.name) };
@@ -110,17 +157,28 @@ export function applyBracketDirective(
       return { state: mergeProsody(state, MOOD_PROSODY.cozy), ssml: renderAudioTag(directive.name) };
     case "footsteps":
     case "door-creaks":
+    case "door creaks":
     case "wind-rustling":
+    case "wind rustling":
     case "leaves-rustling":
+    case "leaves rustling":
     case "soft-chime":
+    case "soft chime":
     case "coin-clinks":
+    case "coin clinks":
     case "distant-thunder":
+    case "distant thunder":
     case "page-turns":
+    case "page turns":
     case "heartbeat":
+    case "gentle footsteps":
       return { state, ssml: renderAudioTag(directive.name.replaceAll("-", " ")) };
     case "soundscape":
       return { state };
     default:
+      if (AUDIO_EVENT_TAGS.has(directive.name)) {
+        return { state, ssml: renderAudioTag(directive.name) };
+      }
       return { state };
   }
 }
@@ -216,7 +274,10 @@ export function parseDirectiveToken(raw: string): ParsedDirective | undefined {
 function parseBracketDirective(raw: string): ParsedDirective {
   const inner = raw.slice(1, -1).trim();
   const separatorIndex = inner.indexOf(":");
-  const name = (separatorIndex === -1 ? inner : inner.slice(0, separatorIndex)).trim().toLowerCase();
+  const name = (separatorIndex === -1 ? inner : inner.slice(0, separatorIndex))
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/gu, " ");
   const value = separatorIndex === -1 ? undefined : inner.slice(separatorIndex + 1).trim();
 
   return {

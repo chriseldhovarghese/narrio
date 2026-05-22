@@ -25,13 +25,13 @@ This is based on PAVEMAP pipeline count and ROADMAP done criteria, not visual po
 
 ```text
 PAVEMAP pipeline implementation:
-[#########--] 9/11 substantially implemented, with 2 still incomplete/partial
+[##########-] 10/11 substantially implemented, with Pipeline 11 now partial/v1
 
 ROADMAP core loop, v1:
-[##############------] about 70%
+[################----] about 80%
 
 Full north-star product:
-[########------------] about 40%
+[#########-----------] about 45%
 ```
 
 ### PAVEMAP Status
@@ -48,8 +48,8 @@ Full north-star product:
 | Pipeline 7 - TTS Renderer | Done with ElevenLabs | ElevenLabs-only rendering is wired. No Gemini fallback by request. |
 | Pipeline 8 - Journey/Card Orchestrator | Done with current hardening | Story modularization, module docs, SSML, sliding-window rendering, and READY status are wired. Sequential rendering was added to respect ElevenLabs concurrency limits. |
 | Pipeline 9 - Library UI | Done | Live library reflects generated stories. Delete story exists. Mock data/fallback behavior was removed where it hid real failures. |
-| Pipeline 10 - Journey UI | Partial | Story/player routes exist enough to test ready modules, but full Phase 4 timeline/player QA is not complete. |
-| Pipeline 11 - Module Playback/Reatime | Not done | 75/25 realtime orb, live transcription, and realtime rewrite/regenerate tools remain future work. |
+| Pipeline 10 - Journey UI | Partial | Story/player routes exist and the module route has a proper playback surface. Full Phase 4 timeline/map QA is still not complete. |
+| Pipeline 11 - Module Playback/Reatime | Partial v1 | 75/25 module player, realtime orb, transcript surface, chat rail, local playback tools, and realtime session callable exist. Full live WebRTC/agent tool execution is still not complete. |
 
 ### ROADMAP Phase Status
 
@@ -59,11 +59,41 @@ Full north-star product:
 | Phase 1 - Import Pipeline | Partially done | PDF import path now reaches job done/story creation. Full format matrix still needs fresh smoke tests. |
 | Phase 2 - Journey/Card Backend | Mostly done | Stories, modules, bridges, SSML, ElevenLabs audio, and sliding-window rendering are live. Current remaining issue is retrying stale modules left by earlier ElevenLabs 429s. |
 | Phase 3 - Library UI | Done enough to use | Library shows live story cards and delete actions. |
-| Phase 4 - Journey UI | Partial | Ready modules can be opened/tested, but the full polished journey timeline is not complete. |
-| Phase 5 - Module Playback Runtime | Not done | Full realtime narration assistant is still upcoming. |
+| Phase 4 - Journey UI | Partial | Ready modules can be opened/tested in a polished playback route, but the full journey timeline/map is not complete. |
+| Phase 5 - Module Playback Runtime | Partial v1 | Playback UI and session bootstrap exist. True live realtime agent wiring remains. |
 | Later Phases E-J | Not started | Sessions UI, Concierge registry, dashboard discovery, search, multimodal front agent, production billing/observability are still future phases. |
 
 ## What We Changed This Session
+
+### 0. Later update: animated covers, playback v1, and ElevenLabs voice rules
+
+After the first version of this handoff was written, the next continuation added:
+
+- Animated SVG cover agent:
+  - `services/relay/src/pipeline/cover/*`
+  - LLM prompt for animated SVG cover generation.
+  - Lightweight SVG sanitizer.
+  - Function factory integration with fallback to deterministic default cover art.
+  - Tests for sanitizer, cover agent, cover factory, and story factory injection.
+- Module Playback runtime v1:
+  - New 75/25 module route.
+  - Realtime orb component.
+  - Transcript/scroll-to-seek surface.
+  - Player controls.
+  - Voice modulation panel.
+  - Chat/tool rail.
+  - `realtimePlaybackSession` callable.
+  - Provider order: ElevenLabs Conversational AI signed URL when configured, OpenAI Realtime client secret when configured, local stub otherwise.
+- ElevenLabs voice/effect hardening:
+  - Enricher now rewrites `[character: Ember]` to `[voice: Bella]` when the detected character has a configured voice alias.
+  - Broken placeholders like `[charector:{name of charecotr}]` are stripped before validation.
+  - Shared NMD now understands `[voice: ...]` and ElevenLabs v3 multiword tags like `[clears throat]`, `[gentle footsteps]`, `[laughs harder]`.
+  - TTS formatter keeps audio tags inside the current voice turn so Text to Dialogue receives tags with the correct `voice_id`.
+  - Multi-voice modules no longer silently downgrade to single-voice Text to Speech when over the Text-to-Dialogue limit; they fail clearly so the module can be split instead of flattening to George.
+  - New modules are capped at 1,600 NMD characters to keep ElevenLabs dialogue payloads smaller after intro/outro bridges are added.
+  - Structurer-detected characters are assigned non-default ElevenLabs voice aliases from `ELEVENLABS_VOICE_MAP_JSON`, or from explicit `ELEVENLABS_CHARACTER_VOICE_ALIASES`.
+- Env docs now include `ELEVENLABS_CHARACTER_VOICE_ALIASES`.
+- Firebase functions and hosting were redeployed after the update.
 
 ### 1. Fixed document upload jobs failing with status errors
 
@@ -321,7 +351,7 @@ This story has correct module coverage, but stale audio state remains from befor
 
 ## Current Git State
 
-As of this document, the following files were modified by this work and are not yet committed:
+Original note from the first handoff version:
 
 ```text
 functions/src/orchestrators/journeyCardPipeline.ts
@@ -332,7 +362,7 @@ functions/src/workers/runImportJob.test.ts
 codexjob2.md
 ```
 
-The function code has been deployed even though these local changes still need a git commit.
+The later continuation added the animated cover agent, playback runtime v1, realtime session callable, and ElevenLabs voice/effect rules listed above. Those changes were built, tested, deployed, and should be committed together with this updated handoff.
 
 ## What The User Can Test Right Now
 
@@ -378,17 +408,15 @@ Highest priority:
 
 Then continue roadmap order:
 
-1. Finish Phase 4 Journey UI polish:
+1. Wire true realtime agent execution:
+   - connect ElevenLabs signed URL / OpenAI client secret from `realtimePlaybackSession` to browser audio/WebRTC
+   - bind actual tool calls to pause/resume/seek/rewrite/regenerate
+   - persist useful realtime events without storing child audio
+2. Finish Phase 4 Journey UI polish:
    - module timeline
    - status badges
    - ready/stale/retry states
    - player routing
-2. Build Phase 5 Module Playback:
-   - 75/25 layout
-   - realtime orb
-   - transcription panel
-   - chat rail
-   - regenerate/rewrite/inject-aside tools
 3. Later:
    - Concierge/A2A registry
    - Sessions UI

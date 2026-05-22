@@ -9,6 +9,7 @@ export { deleteStory } from "./api/deleteStory.js";
 export { exportStory } from "./api/exportStory.js";
 export { finalizeGenerationJob } from "./api/finalizeGenerationJob.js";
 export { retryStoryRendering } from "./api/retryStoryRendering.js";
+export { realtimePlaybackSession } from "./api/realtimePlaybackSession.js";
 export { sendChatTurn } from "./api/sendChatTurn.js";
 export { onJobCreated } from "./triggers/onJobCreated.js";
 export { onJobFinalized } from "./triggers/onJobFinalized.js";

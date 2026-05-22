@@ -13,8 +13,10 @@ Use this skill when adding narration directives to NMD chunks.
 
 ## Character And Voice Changes
 
-- Use `[character: exactName]` immediately before speech or prose that should move to a known character voice.
-- Use the exact character name from `Known characters`; do not invent aliases.
+- Use `[voice: voiceHint]` immediately before speech or prose that should move to a known character voice.
+- The `voiceHint` must be the exact configured ElevenLabs voice alias from `Known characters`, such as `Bella`, `Roger`, `Sarah`, `Laura`, `Charlie`, `Callum`, `River`, `Harry`, `Liam`, or `George`.
+- Do not put the story character name inside the voice directive unless that exact character name is also a configured voice alias.
+- Do not output placeholders like `[character:{name of character}]`, `[charector:...]`, or any misspelled voice directive.
 - Do not tag every sentence by the same speaker. Tag on the first line of a turn, then tag again only when speaker changes.
 - If no listed character is clearly speaking, keep narrator/default voice.
 - Do not use `[character: ...]` for a character who is only mentioned, seen, remembered, or described.
@@ -24,22 +26,22 @@ Use this skill when adding narration directives to NMD chunks.
 Allowed bare expression tags:
 
 - `[whispers]`, `[whispering]`
-- `[laughs]`, `[laughing]`, `[giggling]`
-- `[sighs]`, `[exhales]`, `[gasps]`
-- `[curious]`, `[curiously]`
-- `[excited]`, `[excitedly]`
-- `[nervous]`, `[thoughtful]`, `[surprised]`
+- `[laughs]`, `[laughing]`, `[laughs harder]`, `[starts laughing]`, `[giggling]`, `[chuckles]`
+- `[sighs]`, `[sigh]`, `[exhales]`, `[exhales sharply]`, `[inhales deeply]`, `[gasps]`, `[clears throat]`
+- `[curious]`, `[curiously]`, `[sarcastic]`, `[happy]`, `[sad]`, `[crying]`
+- `[excited]`, `[excitedly]`, `[elated]`
+- `[nervous]`, `[thoughtful]`, `[surprised]`, `[appalled]`, `[annoyed]`
 - `[mischievously]`, `[cautiously]`, `[warmly]`, `[softly]`
-- `[footsteps]`, `[door-creaks]`, `[wind-rustling]`, `[leaves-rustling]`
-- `[soft-chime]`, `[coin-clinks]`, `[distant-thunder]`, `[page-turns]`, `[heartbeat]`
+- `[gentle footsteps]`, `[footsteps]`, `[door creaks]`, `[wind rustling]`, `[leaves rustling]`
+- `[soft chime]`, `[coin clinks]`, `[distant thunder]`, `[page turns]`, `[heartbeat]`, `[applause]`, `[clapping]`
 
 Use tags like ElevenLabs v3 expects: natural-language audio tags in square brackets placed immediately before or just after the line segment they affect.
 
 Good:
-`[character: Maya][whispers]"The key is singing," Maya said.`
+`[voice: Bella][whispers]"The key is singing," Maya said.`
 
 Bad:
-`[character: Maya][whispers][nervous][softly]"The key is singing," Maya said.`
+`[character:{name of character}][whispers][nervous][softly]"The key is singing," Maya said.`
 
 ## Storylike Audio Texture
 
@@ -47,8 +49,9 @@ Bad:
 - Place event tags at story beats: a door opening, a coin appearing, footsteps approaching, wind at a window, a page turning, a far storm, or a heartbeat before danger.
 - Do not invent loud effects that contradict the prose. Use subtle tags that support the scene.
 - Do not stack more than two tags before one sentence.
-- Good: `[door-creaks] Evelyn held her breath as the cupboard opened by itself.`
-- Good: `[soft-chime] The coin on her pillow gave one tiny silver note.`
+- Use child-safe ElevenLabs audio tags only. Do not use violent, gross, political, sexual, or profanity-adjacent tags.
+- Good: `[door creaks] Evelyn held her breath as the cupboard opened by itself.`
+- Good: `[soft chime] The coin on her pillow gave one tiny silver note.`
 - Bad: `[explosion][applause][music] The room was quiet.`
 
 ## Pauses And Pacing

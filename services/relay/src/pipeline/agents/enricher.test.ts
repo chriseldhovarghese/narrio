@@ -3,6 +3,7 @@ import type { GenerateTextRequest, GenerateTextResponse, PipelineLlmClient } fro
 import {
   buildEnricherPrompt,
   enrich,
+  normalizeVoiceDirectives,
   parseEnricherResponse,
   validateEnrichedNmd,
   type EnricherInput
@@ -126,6 +127,52 @@ describe("enrich", () => {
 
     expect(output.characterMentions).toEqual(["Ember"]);
   });
+
+  it("rewrites known character directives to configured voice aliases", async () => {
+    const llm = fakeLlm([
+      jsonResponse({
+        enrichedNmd: "[character: Ember]Ember peered out of the cave. The wind whispered back.",
+        characterMentions: ["Ember"]
+      })
+    ]);
+
+    const output = await enrich(
+      {
+        ...baseInput,
+        characters: [{ ...baseInput.characters[0]!, voiceHint: "Bella" }]
+      },
+      {
+        llm,
+        promptTemplate: promptTemplate()
+      }
+    );
+
+    expect(output.enrichedNmd).toBe("[voice: Bella]Ember peered out of the cave. The wind whispered back.");
+    expect(output.characterMentions).toEqual(["Ember"]);
+  });
+
+  it("repairs misspelled placeholder character directives before validation", async () => {
+    const llm = fakeLlm([
+      jsonResponse({
+        enrichedNmd: "[charector:{name of charecotr}]Ember peered out of the cave. The wind whispered back.",
+        characterMentions: ["Ember"]
+      })
+    ]);
+
+    const output = await enrich(
+      {
+        ...baseInput,
+        characters: [{ ...baseInput.characters[0]!, voiceHint: "Roger" }]
+      },
+      {
+        llm,
+        promptTemplate: promptTemplate()
+      }
+    );
+
+    expect(output.enrichedNmd).toBe(baseInput.chunkText);
+    expect(output.expressionDensity).toBe(0);
+  });
 });
 
 describe("validateEnrichedNmd", () => {
@@ -137,10 +184,50 @@ describe("validateEnrichedNmd", () => {
     });
   });
 
+  it("accepts ElevenLabs multiword audio tags and voice aliases", () => {
+    expect(validateEnrichedNmd(baseInput.chunkText, "[voice: Bella][clears throat]Ember peered out of the cave. The wind whispered back.")).toMatchObject({
+      ok: true,
+      directiveCount: 2,
+      sentenceCount: 2
+    });
+  });
+
+  it("rejects unknown bracket directives", () => {
+    expect(validateEnrichedNmd(baseInput.chunkText, "[standing]Ember peered out of the cave. The wind whispered back.")).toMatchObject({
+      ok: false
+    });
+  });
+
   it("rejects prose drift", () => {
     expect(validateEnrichedNmd(baseInput.chunkText, "Ember peered outside the cave. The wind whispered back.")).toMatchObject({
       ok: false
     });
+  });
+});
+
+describe("normalizeVoiceDirectives", () => {
+  it("maps character names and aliases to voice directives", () => {
+    expect(
+      normalizeVoiceDirectives(
+        {
+          ...baseInput,
+          characters: [{ name: "Ember", voiceHint: "Bella", description: "A curious dragon." }]
+        },
+        "[character: Ember]Ember spoke. [voice: bella]The cave answered."
+      )
+    ).toBe("[voice: Bella]Ember spoke. [voice: Bella]The cave answered.");
+  });
+
+  it("drops broken placeholder voice directives", () => {
+    expect(
+      normalizeVoiceDirectives(
+        {
+          ...baseInput,
+          characters: [{ name: "Ember", voiceHint: "Bella", description: "A curious dragon." }]
+        },
+        "[charector:{name of charecotr}]Ember spoke."
+      )
+    ).toBe("Ember spoke.");
   });
 });
 
@@ -164,6 +251,7 @@ describe("buildEnricherPrompt", () => {
     const prompt = buildEnricherPrompt(baseInput, promptTemplate(), "retry");
     expect(prompt).toContain(baseInput.chunkText);
     expect(prompt).toContain("Ember");
+    expect(prompt).toContain("voiceHint");
     expect(prompt).toContain("retry");
   });
 });
