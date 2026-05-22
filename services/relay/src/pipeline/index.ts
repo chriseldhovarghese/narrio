@@ -126,6 +126,7 @@ export {
 } from "./export/index.js";
 
 export {
+  MAX_MODULE_NMD_CHARACTERS,
   modularizeNmd,
   modularizer,
   parseModularizerResponse,

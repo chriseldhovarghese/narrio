@@ -14,6 +14,7 @@ import {
 import {
   createElevenLabsTtsClient,
   formatTtsSsml,
+  MAX_MODULE_NMD_CHARACTERS,
   modularizeNmd,
   writeModuleBridges,
   type BridgeWriterInput,
@@ -173,7 +174,7 @@ export async function runJourneyCardPipeline(
   }
 
   let modules = await options.store.listModules(options.storyId);
-  if (modules.length === 0) {
+  if (modules.length === 0 || modules.some((module) => module.bodyNmd.length > MAX_MODULE_NMD_CHARACTERS)) {
     modules = await createModulesForStory(story, options);
   }
 

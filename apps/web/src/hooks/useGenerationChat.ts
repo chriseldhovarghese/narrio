@@ -10,8 +10,8 @@ import {
 import { isFirebaseConfigured } from "../services/firebase.js";
 import { uploadImportFile, type UploadImportResult } from "../services/importApi.js";
 
-export type ChatStatus = "idle" | "creating" | "sending" | "finalizing" | "error";
-export type JobStatus = "PENDING" | "STRUCTURING" | "VALIDATING" | "ENRICHING" | "COMPILING" | "DONE" | "NEEDS_REVIEW" | "FAILED";
+export type ChatStatus = "idle" | "creating" | "uploading" | "sending" | "finalizing" | "error";
+export type JobStatus = "PENDING" | "EXTRACTING" | "STRUCTURING" | "VALIDATING" | "ENRICHING" | "COMPILING" | "DONE" | "NEEDS_REVIEW" | "FAILED";
 
 export interface UseGenerationChatResult {
   jobId: string | null;
@@ -21,7 +21,7 @@ export interface UseGenerationChatResult {
   status: ChatStatus;
   errorMessage: string | null;
   firebaseConfigured: boolean;
-  sendMessage: (text: string) => Promise<void>;
+  sendMessage: (text: string, file?: File | null) => Promise<void>;
   finalize: () => Promise<void>;
   importFile: (file: File) => Promise<UploadImportResult>;
 }
@@ -65,9 +65,9 @@ export function useGenerationChat(): UseGenerationChatResult {
   }, [jobId, firebaseConfigured]);
 
   const sendMessage = useCallback(
-    async (text: string) => {
+    async (text: string, file?: File | null) => {
       const trimmed = text.trim();
-      if (!trimmed) return;
+      if (!trimmed && !file) return;
 
       if (!firebaseConfigured) {
         setErrorMessage("Firebase is not configured for this environment.");
@@ -77,6 +77,14 @@ export function useGenerationChat(): UseGenerationChatResult {
 
       setErrorMessage(null);
       try {
+        if (file) {
+          setStatus("uploading");
+          const result = await uploadImportFile(file);
+          setJobId(result.jobId);
+          setStatus("idle");
+          return;
+        }
+
         if (!jobId) {
           setStatus("creating");
           const result = await createGenerationJob({ track: "generate" });
@@ -119,7 +127,18 @@ export function useGenerationChat(): UseGenerationChatResult {
         throw new Error("Firebase is not configured for this environment.");
       }
       setErrorMessage(null);
-      return uploadImportFile(file);
+      setStatus("uploading");
+      try {
+        const result = await uploadImportFile(file);
+        setJobId(result.jobId);
+        setStatus("idle");
+        return result;
+      } catch (caught) {
+        const message = caught instanceof Error ? caught.message : String(caught);
+        setErrorMessage(message);
+        setStatus("error");
+        throw caught;
+      }
     },
     [firebaseConfigured]
   );

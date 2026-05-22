@@ -1,14 +1,14 @@
 :root {
-  --bg-deep: #080a09;
-  --bg-elevated: rgba(17, 21, 19, 0.74);
-  --bg-elevated-strong: rgba(22, 27, 24, 0.86);
-  --bg-control: rgba(239, 236, 220, 0.06);
-  --bg-control-hover: rgba(239, 236, 220, 0.1);
-  --glass-border: rgba(239, 236, 220, 0.12);
-  --glass-border-strong: rgba(239, 236, 220, 0.2);
-  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
-  --shadow-glass: 0 24px 80px rgba(0, 0, 0, 0.34);
-  --shadow-soft: 0 18px 44px rgba(0, 0, 0, 0.25);
+  --bg-deep: #070a0b;
+  --bg-elevated: rgba(17, 24, 24, 0.54);
+  --bg-elevated-strong: rgba(19, 27, 27, 0.68);
+  --bg-control: rgba(255, 255, 255, 0.065);
+  --bg-control-hover: rgba(255, 255, 255, 0.11);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-border-strong: rgba(255, 255, 255, 0.24);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.045);
+  --shadow-glass: 0 28px 90px rgba(0, 0, 0, 0.42), 0 0 90px rgba(140, 196, 180, 0.055);
+  --shadow-soft: 0 22px 58px rgba(0, 0, 0, 0.32), 0 0 58px rgba(240, 217, 150, 0.035);
   --text-primary: #f4f0e6;
   --text-secondary: #c9c3b4;
   --text-muted: #8d887c;
@@ -51,9 +51,9 @@ body {
   min-width: 320px;
   min-height: 100vh;
   background:
-    linear-gradient(132deg, rgba(215, 191, 125, 0.08) 0%, transparent 32%),
-    linear-gradient(208deg, transparent 18%, rgba(140, 196, 180, 0.08) 48%, transparent 76%),
-    linear-gradient(180deg, #11130f 0%, var(--bg-deep) 42%, #0c0e0c 100%);
+    radial-gradient(circle at 18% 0%, rgba(240, 217, 150, 0.14), transparent 28%),
+    radial-gradient(circle at 82% 18%, rgba(140, 196, 180, 0.13), transparent 32%),
+    linear-gradient(180deg, #101616 0%, var(--bg-deep) 48%, #090d0d 100%);
 }
 
 body::before {
@@ -105,11 +105,13 @@ a {
 
 .top-nav {
   align-items: center;
-  backdrop-filter: blur(22px) saturate(145%);
-  background: rgba(13, 16, 14, 0.72);
+  backdrop-filter: blur(30px) saturate(175%);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.034)),
+    rgba(12, 18, 18, 0.56);
   border: 1px solid var(--glass-border);
-  border-radius: 14px;
-  box-shadow: var(--glass-edge), 0 16px 42px rgba(0, 0, 0, 0.24);
+  border-radius: 20px;
+  box-shadow: var(--glass-edge), var(--shadow-soft);
   display: flex;
   gap: 24px;
   justify-content: space-between;
@@ -135,11 +137,11 @@ a {
 
 .brand::before {
   background:
-    linear-gradient(135deg, rgba(240, 217, 150, 0.95), rgba(140, 196, 180, 0.74)),
-    #1a1d18;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 8px;
-  box-shadow: var(--glass-edge);
+    linear-gradient(135deg, rgba(240, 217, 150, 0.42), rgba(140, 196, 180, 0.34)),
+    rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  border-radius: 10px;
+  box-shadow: var(--glass-edge), 0 0 22px rgba(140, 196, 180, 0.12);
   content: "";
   display: inline-block;
   height: 28px;
@@ -185,18 +187,18 @@ a {
 }
 
 .nav-button--active {
-  background: rgba(240, 217, 150, 0.12);
-  border-color: rgba(240, 217, 150, 0.25);
+  background: rgba(255, 255, 255, 0.085);
+  border-color: rgba(240, 217, 150, 0.32);
   color: var(--accent-strong);
   box-shadow: var(--glass-edge);
 }
 
 .reader-preview {
-  backdrop-filter: blur(18px) saturate(130%);
+  backdrop-filter: blur(28px) saturate(165%);
   background: var(--bg-elevated);
   border: 1px solid var(--glass-border);
-  border-radius: 8px;
-  box-shadow: var(--glass-edge), var(--shadow-soft);
+  border-radius: 24px;
+  box-shadow: var(--glass-edge), var(--shadow-glass);
   margin: 12vh auto 0;
   max-width: 780px;
   padding: clamp(24px, 4vw, 44px);

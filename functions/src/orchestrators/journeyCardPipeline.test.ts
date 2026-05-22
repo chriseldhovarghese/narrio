@@ -92,6 +92,35 @@ describe("runJourneyCardPipeline", () => {
     expect(result.status).toBe("SKIPPED");
     expect(store.modules.size).toBe(0);
   });
+
+  it("replaces oversized existing modules before rendering", async () => {
+    const store = new MemoryJourneyCardStore(story);
+    store.modules.set("module-001", {
+      ...makeExistingModules(1)[0]!,
+      bodyNmd: "word ".repeat(1_200),
+      ssmlScript: `<speak>${"word ".repeat(1_200)}</speak>`,
+      status: "STALE",
+      errorMessage: "Text exceeded 5000 characters."
+    });
+
+    const result = await runJourneyCardPipeline({
+      store,
+      storyId: story.id,
+      modularize: async () => makeSpecs(2),
+      writeBridges: async ({ module }) => makeBridges(module.order),
+      formatSsml: ({ moduleNmd, bridges }) => `<speak>${bridges.intro} ${moduleNmd} ${bridges.outro}</speak>`,
+      renderAudio: async (request) => ({
+        audioUrl: `https://audio.test/${request.moduleId}.mp3`,
+        audioStoragePath: `audio/${request.storyId}/${request.moduleId}.mp3`,
+        durationSec: 12,
+        hash: `hash-${request.moduleId}`
+      })
+    });
+
+    expect(result.moduleCount).toBe(2);
+    expect(store.modules.get("module-001")?.bodyNmd).toBe("body 1");
+    expect(store.modules.get("module-002")?.bodyNmd).toBe("body 2");
+  });
 });
 
 describe("renderPlaybackWindow", () => {

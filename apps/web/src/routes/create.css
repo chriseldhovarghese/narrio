@@ -34,6 +34,7 @@
 
 .mode-switcher {
   align-items: center;
+  backdrop-filter: blur(26px) saturate(170%);
   align-self: end;
   background: rgba(5, 5, 7, 0.76);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -95,15 +96,17 @@
 .chat-pane,
 .document-pane,
 .import-drop {
+  backdrop-filter: blur(28px) saturate(165%);
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.022), transparent 26%),
-    rgba(5, 5, 7, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.075);
+    linear-gradient(135deg, rgba(255, 255, 255, 0.105), rgba(255, 255, 255, 0.032) 42%, rgba(140, 196, 180, 0.045)),
+    rgba(9, 12, 12, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 24px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.025),
-    0 24px 72px rgba(0, 0, 0, 0.38);
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.045),
+    0 28px 86px rgba(0, 0, 0, 0.42),
+    0 0 80px rgba(140, 196, 180, 0.055);
 }
 
 .chat-pane {
@@ -148,8 +151,9 @@
 
 .chat-pane__status-pill {
   align-items: center;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(18px) saturate(160%);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 999px;
   color: rgba(244, 240, 230, 0.58);
   display: inline-flex;
@@ -210,8 +214,9 @@
 
 .chat-message--user {
   align-self: flex-end;
-  background: rgba(255, 255, 255, 0.036);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(20px) saturate(150%);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 18px 18px 4px 18px;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.055),
@@ -314,8 +319,11 @@
 }
 
 .chat-composer {
-  background: #070707;
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(26px) saturate(170%);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.028) 56%),
+    rgba(4, 6, 7, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 26px;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.055),
@@ -329,7 +337,7 @@
 }
 
 .chat-composer:focus-within {
-  border-color: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.24);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
     0 0 0 1px rgba(240, 217, 150, 0.08),
@@ -355,9 +363,9 @@
   color: var(--accent-cool);
 }
 
-.chat-import-status--done {
-  background: rgba(156, 207, 158, 0.1);
-  color: var(--success);
+.chat-import-status--attached {
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--text-secondary);
 }
 
 .chat-import-status--error {
@@ -382,47 +390,67 @@
   color: rgba(244, 240, 230, 0.28);
 }
 
-.chat-chip-row {
+.chat-attachment {
+  align-items: center;
+  backdrop-filter: blur(22px) saturate(165%);
+  background: rgba(255, 255, 255, 0.065);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   display: flex;
-  gap: 7px;
-  overflow-x: auto;
-  padding: 0 14px 12px;
-  scrollbar-width: none;
+  gap: 11px;
+  padding: 12px 14px;
 }
 
-.chat-chip-row::-webkit-scrollbar {
-  display: none;
-}
-
-.chat-chip {
-  background: rgba(255, 255, 255, 0.026);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 999px;
-  color: rgba(244, 240, 230, 0.48);
-  cursor: pointer;
+.chat-attachment > svg {
+  color: var(--accent-cool);
   flex: 0 0 auto;
-  font-family: var(--font-mono);
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: 0.15em;
-  min-height: 26px;
-  padding: 6px 9px;
-  text-transform: uppercase;
-  transition:
-    background var(--duration-quick) var(--ease-soft),
-    border-color var(--duration-quick) var(--ease-soft),
-    color var(--duration-quick) var(--ease-soft);
 }
 
-.chat-chip:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.055);
-  border-color: rgba(255, 255, 255, 0.13);
-  color: rgba(244, 240, 230, 0.82);
+.chat-attachment__meta {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.chat-attachment__meta span {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 740;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-attachment__meta small {
+  color: rgba(244, 240, 230, 0.44);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 760;
+  text-transform: uppercase;
+}
+
+.chat-attachment__remove {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  color: rgba(244, 240, 230, 0.66);
+  cursor: pointer;
+  display: inline-flex;
+  height: 34px;
+  justify-content: center;
+  margin-left: auto;
+  width: 34px;
+}
+
+.chat-attachment__remove:hover:not(:disabled) {
+  background: rgba(239, 154, 140, 0.12);
+  border-color: rgba(239, 154, 140, 0.24);
+  color: var(--danger);
 }
 
 .chat-composer__bar {
   align-items: center;
-  background: linear-gradient(180deg, transparent, rgba(5, 5, 5, 0.95) 34%);
+  background: linear-gradient(180deg, transparent, rgba(5, 7, 8, 0.82) 34%);
   display: flex;
   gap: 10px;
   justify-content: space-between;
@@ -454,8 +482,9 @@
 .chat-send,
 .primary-button {
   background:
-    linear-gradient(#050505, #050505) padding-box,
+    linear-gradient(rgba(7, 9, 10, 0.8), rgba(7, 9, 10, 0.8)) padding-box,
     linear-gradient(135deg, rgba(240, 217, 150, 0.86), rgba(255, 255, 255, 0.72), rgba(140, 196, 180, 0.66)) border-box;
+  backdrop-filter: blur(16px) saturate(160%);
   border: 1.5px solid transparent;
   box-shadow: 0 0 24px rgba(255, 255, 255, 0.07);
   color: var(--text-primary);
@@ -463,8 +492,9 @@
 
 .chat-tool-button,
 .ghost-button {
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(18px) saturate(160%);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   color: rgba(244, 240, 230, 0.72);
 }
 
@@ -502,7 +532,7 @@
 .chat-tool-button:disabled,
 .ghost-button:disabled,
 .primary-button:disabled,
-.chat-chip:disabled {
+.chat-attachment__remove:disabled {
   cursor: not-allowed;
   opacity: 0.48;
 }
@@ -555,8 +585,9 @@
 }
 
 .document-pane__meta span {
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(16px) saturate(150%);
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.11);
   border-radius: 10px;
   color: rgba(244, 240, 230, 0.52);
   font-family: var(--font-mono);
@@ -578,10 +609,11 @@
 }
 
 .document-empty {
+  backdrop-filter: blur(20px) saturate(160%);
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent),
-    rgba(255, 255, 255, 0.018);
-  border: 1px solid rgba(255, 255, 255, 0.065);
+    linear-gradient(135deg, rgba(255, 255, 255, 0.07), transparent),
+    rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.11);
   border-radius: 18px;
   color: rgba(244, 240, 230, 0.5);
   font-family: var(--font-prose);

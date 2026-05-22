@@ -6,9 +6,10 @@
 
 .story-back {
   align-items: center;
-  background: rgba(239, 236, 220, 0.045);
+  backdrop-filter: blur(18px) saturate(160%);
+  background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--glass-border);
-  border-radius: 10px;
+  border-radius: 14px;
   box-shadow: var(--glass-edge);
   color: var(--text-secondary);
   display: inline-flex;
@@ -46,13 +47,13 @@
 
 .story-hero__media {
   aspect-ratio: 4 / 5;
-  backdrop-filter: blur(22px) saturate(135%);
+  backdrop-filter: blur(28px) saturate(170%);
   background:
-    linear-gradient(145deg, rgba(140, 196, 180, 0.34), transparent 54%),
-    linear-gradient(330deg, rgba(215, 191, 125, 0.48), transparent 48%),
-    rgba(18, 22, 20, 0.72);
+    linear-gradient(145deg, rgba(140, 196, 180, 0.25), transparent 54%),
+    linear-gradient(330deg, rgba(215, 191, 125, 0.32), transparent 48%),
+    rgba(17, 24, 24, 0.54);
   border: 1px solid var(--glass-border);
-  border-radius: 8px;
+  border-radius: 24px;
   box-shadow: var(--glass-edge), var(--shadow-glass);
   grid-column: 2;
   overflow: hidden;
@@ -127,7 +128,8 @@
 .story-hero__meta span,
 .story-hero__progress {
   align-items: center;
-  background: rgba(239, 236, 220, 0.05);
+  backdrop-filter: blur(16px) saturate(150%);
+  background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--glass-border);
   border-radius: 999px;
   color: var(--text-muted);
@@ -144,9 +146,12 @@
 
 .story-hero__action {
   align-items: center;
-  background: linear-gradient(180deg, rgba(240, 217, 150, 0.2), rgba(215, 191, 125, 0.11));
+  backdrop-filter: blur(18px) saturate(160%);
+  background:
+    linear-gradient(rgba(7, 10, 10, 0.72), rgba(7, 10, 10, 0.72)) padding-box,
+    linear-gradient(135deg, rgba(240, 217, 150, 0.72), rgba(255, 255, 255, 0.54), rgba(140, 196, 180, 0.5)) border-box;
   border: 1px solid rgba(240, 217, 150, 0.34);
-  border-radius: 10px;
+  border-radius: 14px;
   box-shadow: var(--glass-edge);
   color: var(--accent-strong);
   display: inline-flex;
@@ -187,11 +192,13 @@
 .journey-status,
 .journey-empty,
 .journey-alert {
-  backdrop-filter: blur(22px) saturate(135%);
-  background: rgba(18, 22, 20, 0.68);
+  backdrop-filter: blur(28px) saturate(170%);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.026) 48%),
+    rgba(14, 20, 20, 0.55);
   border: 1px solid var(--glass-border);
-  border-radius: 8px;
-  box-shadow: var(--glass-edge), var(--shadow-soft);
+  border-radius: 22px;
+  box-shadow: var(--glass-edge), var(--shadow-glass);
 }
 
 .journey-timeline {
@@ -245,11 +252,13 @@
 
 .module-card {
   --module-accent: var(--accent-cool);
-  backdrop-filter: blur(20px) saturate(135%);
-  background: rgba(11, 14, 12, 0.58);
+  backdrop-filter: blur(26px) saturate(165%);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.022) 48%),
+    rgba(10, 15, 15, 0.5);
   border: 1px solid var(--glass-border);
-  border-radius: 8px;
-  box-shadow: var(--glass-edge);
+  border-radius: 18px;
+  box-shadow: var(--glass-edge), 0 18px 52px rgba(0, 0, 0, 0.22);
   color: inherit;
   display: flex;
   flex-direction: column;
@@ -276,7 +285,9 @@
 
 .module-card--playable:hover,
 .module-card--playable:focus-visible {
-  background: rgba(20, 25, 22, 0.78);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.105), rgba(255, 255, 255, 0.034) 48%),
+    rgba(17, 25, 25, 0.62);
   border-color: color-mix(in srgb, var(--module-accent) 52%, transparent);
   transform: translateY(-3px);
 }
@@ -321,7 +332,8 @@
 
 .module-status {
   align-items: center;
-  background: rgba(239, 236, 220, 0.055);
+  backdrop-filter: blur(14px) saturate(150%);
+  background: rgba(255, 255, 255, 0.065);
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   color: var(--text-secondary);
@@ -355,6 +367,7 @@
 
 .module-card__play {
   align-items: center;
+  backdrop-filter: blur(16px) saturate(150%);
   background: rgba(240, 217, 150, 0.13);
   border: 1px solid rgba(240, 217, 150, 0.28);
   border-radius: 999px;
@@ -395,9 +408,10 @@
 }
 
 .module-card__error {
+  backdrop-filter: blur(14px) saturate(150%);
   background: var(--danger-soft);
   border: 1px solid rgba(239, 154, 140, 0.32);
-  border-radius: 8px;
+  border-radius: 14px;
   color: var(--danger);
   display: block;
   font-size: 12px;
@@ -441,7 +455,8 @@
 
 .journey-status__note {
   align-items: center;
-  background: var(--accent-cool-soft);
+  backdrop-filter: blur(16px) saturate(150%);
+  background: rgba(140, 196, 180, 0.11);
   border: 1px solid rgba(140, 196, 180, 0.3);
   border-radius: 8px;
   color: var(--accent-cool);
@@ -517,8 +532,9 @@
     linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.06), transparent),
     rgba(239, 236, 220, 0.045);
   background-size: 220% 100%, 100% 100%;
+  backdrop-filter: blur(20px) saturate(150%);
   border: 1px solid var(--glass-border);
-  border-radius: 8px;
+  border-radius: 18px;
   box-shadow: var(--glass-edge);
 }
 

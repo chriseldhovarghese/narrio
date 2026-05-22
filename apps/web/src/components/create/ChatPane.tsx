@@ -1,14 +1,12 @@
-import { ArrowRight, FileUp, Hexagon, Plus, Send, Sparkles } from "lucide-react";
+import { ArrowRight, FileText, FileUp, Hexagon, Plus, Send, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { ChatMessageDoc } from "../../services/generationApi.js";
 import type { ChatStatus } from "../../hooks/useGenerationChat.js";
-import type { UploadImportResult } from "../../services/importApi.js";
 
 interface ChatPaneProps {
   messages: ChatMessageDoc[];
   status: ChatStatus;
-  onSend: (text: string) => Promise<void>;
-  onImportFile: (file: File) => Promise<UploadImportResult>;
+  onSend: (text: string, file?: File | null) => Promise<void>;
 }
 
 const THINKING_PHRASES = [
@@ -19,11 +17,10 @@ const THINKING_PHRASES = [
   "Checking narration cues..."
 ];
 
-const PROMPT_CHIPS = ["Make it cinematic", "Add suspense", "Cast voices"];
-
-export function ChatPane({ messages, status, onSend, onImportFile }: ChatPaneProps) {
+export function ChatPane({ messages, status, onSend }: ChatPaneProps) {
   const [input, setInput] = useState("");
-  const [importStatus, setImportStatus] = useState<"idle" | "uploading" | "done" | "error">("idle");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [importStatus, setImportStatus] = useState<"idle" | "attached" | "uploading" | "error">("idle");
   const [importMessage, setImportMessage] = useState<string | null>(null);
   const [thinkingIndex, setThinkingIndex] = useState(0);
   const threadRef = useRef<HTMLDivElement | null>(null);
@@ -34,8 +31,13 @@ export function ChatPane({ messages, status, onSend, onImportFile }: ChatPanePro
     if (element) element.scrollTop = element.scrollHeight;
   }, [messages.length]);
 
-  const busy = status === "creating" || status === "sending" || importStatus === "uploading";
-  const thinkingPhrase = status === "creating" ? "Starting a new story..." : THINKING_PHRASES[thinkingIndex];
+  const busy = status === "creating" || status === "sending" || status === "uploading";
+  const thinkingPhrase =
+    status === "creating"
+      ? "Starting a new story..."
+      : status === "uploading"
+        ? "Uploading source..."
+        : THINKING_PHRASES[thinkingIndex];
 
   useEffect(() => {
     if (!busy) {
@@ -50,26 +52,30 @@ export function ChatPane({ messages, status, onSend, onImportFile }: ChatPanePro
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!input.trim() || busy) return;
+    if ((!input.trim() && !selectedFile) || busy) return;
     const text = input;
-    setInput("");
-    await onSend(text);
-  }
-
-  async function handlePick(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file || busy) return;
-    setImportStatus("uploading");
-    setImportMessage(`Importing ${file.name}...`);
+    const file = selectedFile;
+    setImportStatus(file ? "uploading" : "idle");
+    setImportMessage(file ? `Sending ${file.name} into the parser...` : null);
     try {
-      const result = await onImportFile(file);
-      setImportStatus("done");
-      setImportMessage(`Import queued: ${result.fileName}`);
+      await onSend(text, file);
+      setInput("");
+      setSelectedFile(null);
+      setImportStatus("idle");
+      setImportMessage(null);
     } catch (caught) {
       setImportStatus("error");
       setImportMessage(caught instanceof Error ? caught.message : String(caught));
     }
+  }
+
+  function handlePick(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || busy) return;
+    setSelectedFile(file);
+    setImportStatus("attached");
+    setImportMessage(null);
   }
 
   return (
@@ -115,6 +121,29 @@ export function ChatPane({ messages, status, onSend, onImportFile }: ChatPanePro
           tabIndex={-1}
           aria-hidden="true"
         />
+        {selectedFile && (
+          <div className="chat-attachment" role="status">
+            <FileText size={16} aria-hidden="true" />
+            <div className="chat-attachment__meta">
+              <span>{selectedFile.name}</span>
+              <small>{formatFileSize(selectedFile.size)} attached</small>
+            </div>
+            <button
+              type="button"
+              className="chat-attachment__remove"
+              disabled={busy}
+              onClick={() => {
+                setSelectedFile(null);
+                setImportStatus("idle");
+                setImportMessage(null);
+              }}
+              aria-label="Remove attached file"
+              title="Remove attached file"
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+          </div>
+        )}
         {importMessage && (
           <p className={`chat-import-status chat-import-status--${importStatus}`} role={importStatus === "error" ? "alert" : "status"}>
             {importMessage}
@@ -133,19 +162,6 @@ export function ChatPane({ messages, status, onSend, onImportFile }: ChatPanePro
           placeholder="Describe the story, scene, cast, tone, or book source..."
           disabled={busy}
         />
-        <div className="chat-chip-row" aria-label="Prompt starters">
-          {PROMPT_CHIPS.map((chip) => (
-            <button
-              key={chip}
-              type="button"
-              className="chat-chip"
-              disabled={busy}
-              onClick={() => setInput((current) => (current.trim() ? `${current.trim()} ${chip.toLowerCase()}.` : chip))}
-            >
-              {chip}
-            </button>
-          ))}
-        </div>
         <div className="chat-composer__bar">
           <button
             type="button"
@@ -158,7 +174,7 @@ export function ChatPane({ messages, status, onSend, onImportFile }: ChatPanePro
             <Plus size={16} aria-hidden="true" />
             <FileUp size={14} aria-hidden="true" />
           </button>
-          <button type="submit" className="chat-send" disabled={!input.trim() || busy}>
+          <button type="submit" className="chat-send" disabled={(!input.trim() && !selectedFile) || busy}>
             {busy ? <Sparkles size={15} aria-hidden="true" /> : <Send size={15} aria-hidden="true" />}
             <span>{busy ? "Sending" : "Send"}</span>
             <ArrowRight size={14} aria-hidden="true" />
@@ -167,6 +183,18 @@ export function ChatPane({ messages, status, onSend, onImportFile }: ChatPanePro
       </form>
     </aside>
   );
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+  return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`;
 }
 
 function AssistantMarker({ active }: { active: boolean }) {

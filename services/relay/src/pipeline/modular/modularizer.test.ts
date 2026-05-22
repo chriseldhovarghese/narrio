@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { modularizeNmd, parseModularizerResponse, validateModuleSlices } from "./modularizer.js";
+import {
+  MAX_MODULE_NMD_CHARACTERS,
+  modularizeNmd,
+  parseModularizerResponse,
+  validateModuleSlices
+} from "./modularizer.js";
 import type { GenerateTextRequest, GenerateTextResponse, PipelineLlmClient } from "../llm/vertex.js";
 
 function fakeLlm(response: string | Error): PipelineLlmClient {
@@ -94,6 +99,25 @@ describe("validateModuleSlices", () => {
       )
     ).toBeNull();
   });
+
+  it("rejects oversized LLM ranges before TTS rendering", () => {
+    const largeNmd = buildLargeNmd(1_200);
+    expect(
+      validateModuleSlices(
+        [
+          {
+            name: "Everything",
+            summary: "A single oversized module.",
+            mood: "cozy",
+            characters: [],
+            startNmdIndex: 0,
+            endNmdIndex: largeNmd.length
+          }
+        ],
+        largeNmd
+      )
+    ).toBeNull();
+  });
 });
 
 describe("modularizeNmd", () => {
@@ -165,7 +189,7 @@ describe("modularizeNmd", () => {
     expectContiguousCoverage(modules, SAMPLE_NMD);
   });
 
-  it("splits a large NMD into 5-10 contiguous modules with unique non-generic names", async () => {
+  it("splits a large NMD into contiguous TTS-sized modules with unique non-generic names", async () => {
     const largeNmd = buildLargeNmd(10_000);
 
     const modules = await modularizeNmd(
@@ -173,11 +197,37 @@ describe("modularizeNmd", () => {
       { llm: fakeLlm(new Error("offline")) }
     );
 
-    expect(modules.length).toBeGreaterThanOrEqual(5);
-    expect(modules.length).toBeLessThanOrEqual(10);
+    expect(modules.length).toBeGreaterThanOrEqual(12);
     expect(new Set(modules.map((module) => module.name)).size).toBe(modules.length);
     for (const module of modules) {
       expect(module.name).not.toMatch(/^chapter\s+\d+(?:\s+part\s+\d+)?$/iu);
+      expect(module.bodyNmd.length).toBeLessThanOrEqual(MAX_MODULE_NMD_CHARACTERS);
+    }
+    expectContiguousCoverage(modules, largeNmd);
+  });
+
+  it("falls back when the LLM returns one module that would exceed TTS limits", async () => {
+    const largeNmd = buildLargeNmd(2_000);
+    const llm = fakeLlm(
+      JSON.stringify({
+        modules: [
+          {
+            name: "The Whole Story",
+            summary: "Badly undersliced output.",
+            mood: "cozy",
+            characters: [],
+            startNmdIndex: 0,
+            endNmdIndex: largeNmd.length
+          }
+        ]
+      })
+    );
+
+    const modules = await modularizeNmd({ nmd: largeNmd, storyId: "story_large" }, { llm });
+
+    expect(modules.length).toBeGreaterThan(1);
+    for (const module of modules) {
+      expect(module.bodyNmd.length).toBeLessThanOrEqual(MAX_MODULE_NMD_CHARACTERS);
     }
     expectContiguousCoverage(modules, largeNmd);
   });

@@ -12,7 +12,8 @@ import { createVertexGeminiClient } from "../llm/vertex.js";
 import { buildModularizerPrompt } from "./prompts.js";
 import type { LlmModuleSlice, ModularizerInput, ModularizerOptions, TextUnit } from "./types.js";
 
-const WORDS_PER_SECOND_ESTIMATE = 6;
+const WORDS_PER_SECOND_ESTIMATE = 2.6;
+export const MAX_MODULE_NMD_CHARACTERS = 3_200;
 const MAX_NAME_LENGTH = 64;
 const FALLBACK_NAMES = [
   "The Opening Thread",
@@ -44,7 +45,7 @@ export async function modularizeNmd(
   options: ModularizerOptions = {}
 ): Promise<ModuleSpec[]> {
   const nmd = normalizeNmd(input.nmd);
-  if (!nmd) throw new Error("Modularizer requires a non-empty NMD string.");
+  if (!nmd.trim()) throw new Error("Modularizer requires a non-empty NMD string.");
 
   const targetDurationSec = normalizeTargetDuration(input.targetDurationSec);
   const parsedDocument = parseDocumentSafely(nmd);
@@ -150,6 +151,9 @@ export function validateModuleSlices(
     }
 
     const bodyNmd = nmd.slice(slice.startNmdIndex, slice.endNmdIndex);
+    if (bodyNmd.length > MAX_MODULE_NMD_CHARACTERS) {
+      return null;
+    }
     modules.push({
       order: index + 1,
       name: normalizeName(slice.name, index, bodyNmd, seenNames),
@@ -180,6 +184,13 @@ function buildFallbackModules(nmd: string, targetDurationSec: number, defaultMoo
   let remainingWords = totalWords;
 
   for (const unit of units) {
+    if (unit.start > start && unit.end - start > MAX_MODULE_NMD_CHARACTERS) {
+      ranges.push({ start, end: unit.start });
+      start = unit.start;
+      remainingWords -= words;
+      words = 0;
+    }
+
     words += unit.wordCount;
     const modulesLeftAfterClose = desiredCount - ranges.length - 1;
     const canClose =
@@ -187,8 +198,9 @@ function buildFallbackModules(nmd: string, targetDurationSec: number, defaultMoo
       && words >= wordsPerModule
       && remainingWords - words >= Math.min(minWords, wordsPerModule) * modulesLeftAfterClose;
     const mustClose = modulesLeftAfterClose > 0 && words >= maxWords;
+    const tooLongForTts = unit.end - start >= MAX_MODULE_NMD_CHARACTERS;
 
-    if (canClose || mustClose) {
+    if (canClose || mustClose || tooLongForTts) {
       ranges.push({ start, end: unit.end });
       start = unit.end;
       remainingWords -= words;
@@ -235,11 +247,60 @@ function collectTextUnits(nmd: string): TextUnit[] {
 
 function pushUnit(units: TextUnit[], nmd: string, start: number, end: number): void {
   if (end <= start) return;
-  units.push({
-    start,
-    end,
-    wordCount: Math.max(1, countWords(stripNarrioDirectives(nmd.slice(start, end))))
-  });
+  const text = nmd.slice(start, end);
+  if (text.length <= MAX_MODULE_NMD_CHARACTERS) {
+    units.push({
+      start,
+      end,
+      wordCount: Math.max(1, countWords(stripNarrioDirectives(text)))
+    });
+    return;
+  }
+
+  for (const unit of splitLongUnit(nmd, start, end)) {
+    units.push(unit);
+  }
+}
+
+function splitLongUnit(nmd: string, start: number, end: number): TextUnit[] {
+  const units: TextUnit[] = [];
+  let cursor = start;
+
+  while (cursor < end) {
+    const hardLimit = Math.min(end, cursor + MAX_MODULE_NMD_CHARACTERS);
+    const splitAt = chooseSplitPoint(nmd, cursor, hardLimit, end);
+    units.push({
+      start: cursor,
+      end: splitAt,
+      wordCount: Math.max(1, countWords(stripNarrioDirectives(nmd.slice(cursor, splitAt))))
+    });
+    cursor = splitAt;
+  }
+
+  return units;
+}
+
+function chooseSplitPoint(nmd: string, start: number, hardLimit: number, absoluteEnd: number): number {
+  if (hardLimit >= absoluteEnd) return absoluteEnd;
+
+  const window = nmd.slice(start, hardLimit);
+  const boundaries = [
+    window.lastIndexOf("\n\n"),
+    window.lastIndexOf(". "),
+    window.lastIndexOf("? "),
+    window.lastIndexOf("! "),
+    window.lastIndexOf("; "),
+    window.lastIndexOf(", "),
+    window.lastIndexOf(" ")
+  ].filter((index) => index >= Math.floor(MAX_MODULE_NMD_CHARACTERS * 0.55));
+
+  const relative = Math.max(...boundaries);
+  if (Number.isFinite(relative) && relative > 0) {
+    const boundary = start + relative + (window[relative] === "\n" ? 2 : 1);
+    if (boundary > start && boundary <= hardLimit) return boundary;
+  }
+
+  return hardLimit;
 }
 
 function chooseModuleCount(totalWords: number, targetWords: number, minWords: number, maxWords: number): number {
@@ -255,7 +316,7 @@ function normalizeTargetDuration(value: number | undefined): number {
 }
 
 function normalizeNmd(nmd: string): string {
-  return nmd.replace(/\r\n/g, "\n").trim();
+  return nmd.replace(/\r\n/g, "\n");
 }
 
 function parseDocumentSafely(nmd: string): NmdDocument | null {

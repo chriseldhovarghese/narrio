@@ -32,9 +32,12 @@
 
 .library-primary-action {
   align-items: center;
-  background: linear-gradient(180deg, rgba(240, 217, 150, 0.2), rgba(215, 191, 125, 0.11));
+  backdrop-filter: blur(18px) saturate(160%);
+  background:
+    linear-gradient(rgba(7, 10, 10, 0.72), rgba(7, 10, 10, 0.72)) padding-box,
+    linear-gradient(135deg, rgba(240, 217, 150, 0.72), rgba(255, 255, 255, 0.54), rgba(140, 196, 180, 0.5)) border-box;
   border: 1px solid rgba(240, 217, 150, 0.34);
-  border-radius: 10px;
+  border-radius: 14px;
   box-shadow: var(--glass-edge);
   color: var(--accent-strong);
   display: inline-flex;
@@ -85,10 +88,10 @@
 
 .library-stats span {
   align-items: center;
-  backdrop-filter: blur(18px) saturate(130%);
-  background: rgba(239, 236, 220, 0.045);
+  backdrop-filter: blur(24px) saturate(165%);
+  background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--glass-border);
-  border-radius: 8px;
+  border-radius: 16px;
   box-shadow: var(--glass-edge);
   color: var(--text-muted);
   display: inline-flex;
@@ -159,11 +162,13 @@
 }
 
 .story-card {
-  backdrop-filter: blur(22px) saturate(135%);
-  background: rgba(18, 22, 20, 0.68);
+  backdrop-filter: blur(28px) saturate(170%);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.028) 48%),
+    rgba(14, 20, 20, 0.55);
   border: 1px solid var(--glass-border);
-  border-radius: 8px;
-  box-shadow: var(--glass-edge), 0 18px 46px rgba(0, 0, 0, 0.24);
+  border-radius: 20px;
+  box-shadow: var(--glass-edge), var(--shadow-glass);
   color: inherit;
   display: grid;
   grid-template-rows: auto 1fr;
@@ -186,10 +191,10 @@
 
 .story-delete button {
   align-items: center;
-  backdrop-filter: blur(18px) saturate(145%);
-  background: rgba(8, 10, 9, 0.72);
+  backdrop-filter: blur(22px) saturate(165%);
+  background: rgba(8, 12, 12, 0.58);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 9px;
+  border-radius: 12px;
   box-shadow: var(--glass-edge);
   color: var(--text-secondary);
   cursor: pointer;
@@ -241,8 +246,10 @@
 
 .story-card:hover,
 .story-card:focus-visible {
-  background: rgba(24, 30, 27, 0.82);
-  border-color: rgba(240, 217, 150, 0.28);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.038) 48%),
+    rgba(18, 27, 27, 0.66);
+  border-color: rgba(240, 217, 150, 0.34);
   transform: translateY(-3px);
 }
 
@@ -288,8 +295,8 @@
 
 .story-card__play {
   align-items: center;
-  backdrop-filter: blur(18px) saturate(145%);
-  background: rgba(8, 10, 9, 0.7);
+  backdrop-filter: blur(22px) saturate(165%);
+  background: rgba(8, 12, 12, 0.62);
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 999px;
   bottom: 12px;
@@ -324,6 +331,7 @@
 .story-card__new,
 .story-card__tags span {
   align-items: center;
+  backdrop-filter: blur(14px) saturate(150%);
   border-radius: 999px;
   display: inline-flex;
   font-size: 11px;
@@ -424,7 +432,7 @@
 }
 
 .story-card__progress {
-  background: rgba(239, 236, 220, 0.08);
+  background: rgba(255, 255, 255, 0.11);
   border-radius: 999px;
   height: 4px;
   overflow: hidden;
@@ -446,7 +454,7 @@
 .new-card-glow {
   animation: new-card-glow 5s var(--ease-soft) forwards;
   border: 1px solid rgba(240, 217, 150, 0.62);
-  border-radius: 8px;
+  border-radius: 20px;
   box-shadow: inset 0 0 0 1px rgba(240, 217, 150, 0.18), 0 18px 60px rgba(215, 191, 125, 0.16);
   inset: 0;
   pointer-events: none;
@@ -456,11 +464,13 @@
 
 .library-empty {
   align-items: center;
-  backdrop-filter: blur(20px) saturate(135%);
-  background: rgba(18, 22, 20, 0.66);
+  backdrop-filter: blur(28px) saturate(170%);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.025)),
+    rgba(14, 20, 20, 0.55);
   border: 1px dashed rgba(240, 217, 150, 0.28);
-  border-radius: 8px;
-  box-shadow: var(--glass-edge), var(--shadow-soft);
+  border-radius: 22px;
+  box-shadow: var(--glass-edge), var(--shadow-glass);
   color: var(--text-secondary);
   display: flex;
   flex-direction: column;
@@ -503,7 +513,8 @@
     rgba(239, 236, 220, 0.045);
   background-size: 220% 100%, 100% 100%;
   border: 1px solid var(--glass-border);
-  border-radius: 8px;
+  backdrop-filter: blur(22px) saturate(150%);
+  border-radius: 20px;
   box-shadow: var(--glass-edge);
   min-height: 426px;
 }
