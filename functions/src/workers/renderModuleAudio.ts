@@ -248,7 +248,7 @@ export async function renderModuleAudioWithSegments(
     });
   }
 
-  const combined = Buffer.concat(rendered.map((segment) => segment.audio));
+  const combined = concatMp3Segments(rendered.map((segment) => segment.audio));
   const combinedContentType =
     rendered.find((segment) => segment.kind === "narration")?.contentType
     ?? rendered[0]?.contentType
@@ -406,4 +406,46 @@ function stableStringify(value: StableJsonValue): string {
 
 function roundDuration(value: number): number {
   return Math.max(0, Math.round(value * 1000) / 1000);
+}
+
+export function concatMp3Segments(segments: readonly Buffer[]): Buffer {
+  if (segments.length === 0) return Buffer.alloc(0);
+  const parts: Buffer[] = [];
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index];
+    if (!segment || segment.length === 0) continue;
+    parts.push(index === 0 ? segment : stripLeadingNonAudio(segment));
+  }
+  return Buffer.concat(parts);
+}
+
+/**
+ * Strip an ID3v2 header (if present) and skip ahead to the first MPEG audio
+ * frame sync byte pair (0xFF 0xFx). Used when concatenating multiple MP3
+ * clips into a single stream: only the first clip keeps its ID3 header so
+ * the resulting file decodes as one continuous MPEG audio stream instead
+ * of confusing browsers with metadata blocks mid-stream.
+ */
+export function stripLeadingNonAudio(buffer: Buffer): Buffer {
+  if (buffer.length < 4) return buffer;
+
+  let offset = 0;
+  if (buffer[0] === 0x49 && buffer[1] === 0x44 && buffer[2] === 0x33 && buffer.length >= 10) {
+    const size =
+      ((buffer[6]! & 0x7f) << 21) |
+      ((buffer[7]! & 0x7f) << 14) |
+      ((buffer[8]! & 0x7f) << 7) |
+      (buffer[9]! & 0x7f);
+    offset = 10 + size;
+    if (offset >= buffer.length) return Buffer.alloc(0);
+  }
+
+  while (offset < buffer.length - 1) {
+    if (buffer[offset] === 0xff && (buffer[offset + 1]! & 0xe0) === 0xe0) {
+      return buffer.subarray(offset);
+    }
+    offset += 1;
+  }
+
+  return Buffer.alloc(0);
 }

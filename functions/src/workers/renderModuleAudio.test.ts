@@ -3,9 +3,11 @@ import type { TtsRequest } from "@narrio/shared";
 import {
   buildModuleAudioStoragePath,
   buildSegmentStoragePath,
+  concatMp3Segments,
   createRenderInputHash,
   renderModuleAudio,
   renderModuleAudioWithSegments,
+  stripLeadingNonAudio,
   type AudioStorageBucket,
   type AudioStorageFile
 } from "./renderModuleAudio.js";
@@ -147,18 +149,25 @@ describe("renderModuleAudio", () => {
 });
 
 describe("renderModuleAudioWithSegments", () => {
+  function mockMp3(payload: string): Buffer {
+    return Buffer.concat([
+      Buffer.from([0xff, 0xfb]),
+      Buffer.from(payload, "utf8")
+    ]);
+  }
+
   it("renders narration and sfx segments, uploads each, and writes a combined mp3", async () => {
     const { bucket, saves } = makeBucket();
     const ttsClient = {
       synthesize: vi.fn(async (request: TtsRequest) => ({
-        audio: Buffer.from(`tts:${request.ssml}`),
+        audio: mockMp3(`tts:${request.ssml}`),
         durationSec: 4.2,
         contentType: "audio/mpeg"
       }))
     };
     const sfxClient = {
       synthesize: vi.fn(async (req: { prompt: string }) => ({
-        audio: Buffer.from(`sfx:${req.prompt}`),
+        audio: mockMp3(`sfx:${req.prompt}`),
         durationSec: 2.5,
         contentType: "audio/mpeg"
       }))
@@ -196,9 +205,12 @@ describe("renderModuleAudioWithSegments", () => {
     ]);
 
     const combinedSave = saves[saves.length - 1];
-    expect(combinedSave?.body.toString("utf8")).toBe(
-      "tts:<speak><p>She stepped inside.</p></speak>sfx:door creakstts:<speak><p>The room was empty.</p></speak>"
-    );
+    const expectedCombined = Buffer.concat([
+      mockMp3("tts:<speak><p>She stepped inside.</p></speak>"),
+      mockMp3("sfx:door creaks"),
+      mockMp3("tts:<speak><p>The room was empty.</p></speak>")
+    ]);
+    expect(combinedSave?.body.equals(expectedCombined)).toBe(true);
 
     expect(result.audioStoragePath).toBe(buildModuleAudioStoragePath("story-1", "module-1"));
     expect(result.durationSec).toBeCloseTo(4.2 + 2.5 + 4.2, 3);
@@ -232,3 +244,92 @@ describe("renderModuleAudioWithSegments", () => {
     expect(() => buildSegmentStoragePath("story-1", "module-1", -1)).toThrow(/integer in \[0, 999\]/);
   });
 });
+
+describe("stripLeadingNonAudio", () => {
+  function makeFrame(byteCount = 8): Buffer {
+    const frame = Buffer.alloc(byteCount);
+    frame[0] = 0xff;
+    frame[1] = 0xfb;
+    for (let index = 2; index < byteCount; index += 1) frame[index] = 0x80 + index;
+    return frame;
+  }
+
+  function makeId3v2(payloadSize: number): Buffer {
+    const header = Buffer.alloc(10 + payloadSize, 0);
+    header[0] = 0x49; // 'I'
+    header[1] = 0x44; // 'D'
+    header[2] = 0x33; // '3'
+    header[3] = 0x04; // major version
+    header[6] = (payloadSize >> 21) & 0x7f;
+    header[7] = (payloadSize >> 14) & 0x7f;
+    header[8] = (payloadSize >> 7) & 0x7f;
+    header[9] = payloadSize & 0x7f;
+    return header;
+  }
+
+  it("returns the buffer unchanged when it already starts with a frame sync", () => {
+    const frame = makeFrame();
+    expect(stripLeadingNonAudio(frame)).toEqual(frame);
+  });
+
+  it("skips an ID3v2 header and resumes at the next frame sync", () => {
+    const id3 = makeId3v2(32);
+    const frame = makeFrame();
+    const buffer = Buffer.concat([id3, frame]);
+    expect(stripLeadingNonAudio(buffer)).toEqual(frame);
+  });
+
+  it("scans past non-audio bytes when no ID3 header is present", () => {
+    const noise = Buffer.from([0x00, 0x11, 0x22, 0x33]);
+    const frame = makeFrame();
+    expect(stripLeadingNonAudio(Buffer.concat([noise, frame]))).toEqual(frame);
+  });
+
+  it("returns empty when no frame sync exists", () => {
+    expect(stripLeadingNonAudio(Buffer.from([0x00, 0x01, 0x02, 0x03]))).toEqual(Buffer.alloc(0));
+  });
+});
+
+describe("concatMp3Segments", () => {
+  function makeMp3(payload: number[] = [0x80, 0x81]): Buffer {
+    return Buffer.concat([
+      Buffer.from([0x49, 0x44, 0x33, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10]),
+      Buffer.alloc(16, 0xaa),
+      Buffer.from([0xff, 0xfb, ...payload])
+    ]);
+  }
+
+  it("keeps the first segment intact and strips ID3 from the rest", () => {
+    const first = makeMp3([0x11, 0x12]);
+    const second = makeMp3([0x21, 0x22]);
+    const combined = concatMp3Segments([first, second]);
+
+    // first 3 bytes still the ID3 magic
+    expect(combined.subarray(0, 3).toString("ascii")).toBe("ID3");
+    // and the second segment's frame data is appended verbatim with no ID3 block
+    expect(combined.includes(Buffer.from([0xff, 0xfb, 0x21, 0x22]))).toBe(true);
+    // no second ID3 block anywhere
+    const id3Count = countOccurrences(combined, Buffer.from("ID3", "ascii"));
+    expect(id3Count).toBe(1);
+  });
+
+  it("returns an empty buffer when given no segments", () => {
+    expect(concatMp3Segments([])).toEqual(Buffer.alloc(0));
+  });
+
+  it("skips empty segments", () => {
+    const first = makeMp3();
+    const combined = concatMp3Segments([first, Buffer.alloc(0), first]);
+    expect(combined.length).toBeGreaterThan(first.length);
+  });
+});
+
+function countOccurrences(haystack: Buffer, needle: Buffer): number {
+  let count = 0;
+  let index = haystack.indexOf(needle);
+  while (index !== -1) {
+    count += 1;
+    index = haystack.indexOf(needle, index + 1);
+  }
+  return count;
+}

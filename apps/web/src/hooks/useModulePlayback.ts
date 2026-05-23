@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import type { ModuleAudioSegment, RealtimeOrbState } from "@narrio/shared";
+import type { RealtimeOrbState } from "@narrio/shared";
 import type { JourneyModule, JourneyStory } from "../services/storyApi.js";
 import { recordModuleProgressEvent } from "../services/storyApi.js";
 
@@ -36,17 +36,10 @@ export interface UseModulePlaybackResult {
   onAudioError: () => void;
 }
 
-interface PlaybackSegment {
-  url: string;
-  durationSec: number;
-  startOffsetSec: number;
-}
-
 export function useModulePlayback(input: UseModulePlaybackInput): UseModulePlaybackResult {
   const { story, module } = input;
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const progressEventKey = useRef<string | null>(null);
-  const [segmentIndex, setSegmentIndex] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(module.audio?.durationSec ?? 0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -54,14 +47,9 @@ export function useModulePlayback(input: UseModulePlaybackInput): UseModulePlayb
   const [orbState, setOrbState] = useState<RealtimeOrbState>(module.audio ? "idle" : "error");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const playbackSegments = useMemo(() => buildPlaybackSegments(module.audio?.segments, module.audio?.url, module.audio?.durationSec),
-    [module.audio?.durationSec, module.audio?.segments, module.audio?.url]
-  );
-  const isMultiSegment = playbackSegments.length > 1;
-  const audioSrc = playbackSegments[Math.min(segmentIndex, playbackSegments.length - 1)]?.url ?? "";
+  const audioSrc = module.audio?.url ?? "";
 
   useEffect(() => {
-    setSegmentIndex(0);
     setCurrentTime(0);
     setDuration(module.audio?.durationSec ?? 0);
     setIsPlaying(false);
@@ -92,28 +80,13 @@ export function useModulePlayback(input: UseModulePlaybackInput): UseModulePlayb
   }, [currentTime, transcript]);
 
   const seekTo = useCallback((timeSec: number) => {
-    if (playbackSegments.length === 0) return;
     const totalDuration = duration || module.audio?.durationSec || 0;
     const next = clamp(timeSec, 0, totalDuration);
-    const target = findSegmentForTime(playbackSegments, next);
     const element = audioRef.current;
-    if (target.index !== segmentIndex) {
-      setSegmentIndex(target.index);
-      // src will swap on re-render; advance time after the new src loads
-      if (element) {
-        const handler = () => {
-          element.currentTime = target.offsetWithinSegment;
-          element.removeEventListener("loadedmetadata", handler);
-          if (isPlaying) void element.play().catch(() => undefined);
-        };
-        element.addEventListener("loadedmetadata", handler);
-      }
-    } else if (element) {
-      element.currentTime = target.offsetWithinSegment;
-    }
+    if (element) element.currentTime = next;
     setCurrentTime(next);
     setOrbState(isPlaying ? "narrating" : "idle");
-  }, [duration, isPlaying, module.audio?.durationSec, playbackSegments, segmentIndex]);
+  }, [duration, isPlaying, module.audio?.durationSec]);
 
   const setPlaybackRate = useCallback((rate: number) => {
     const next = clamp(rate, 0.7, 1.5);
@@ -156,31 +129,13 @@ export function useModulePlayback(input: UseModulePlaybackInput): UseModulePlayb
   }, [module.audio?.durationSec]);
 
   const onTimeUpdate = useCallback(() => {
-    const element = audioRef.current;
-    if (!element) return;
-    const segment = playbackSegments[segmentIndex];
-    const base = segment?.startOffsetSec ?? 0;
-    setCurrentTime(base + element.currentTime);
-  }, [playbackSegments, segmentIndex]);
+    setCurrentTime(audioRef.current?.currentTime ?? 0);
+  }, []);
 
   const onEnded = useCallback(() => {
-    if (isMultiSegment && segmentIndex < playbackSegments.length - 1) {
-      const nextIndex = segmentIndex + 1;
-      const element = audioRef.current;
-      setSegmentIndex(nextIndex);
-      if (element && isPlaying) {
-        const handler = () => {
-          element.currentTime = 0;
-          element.removeEventListener("loadedmetadata", handler);
-          void element.play().catch(() => undefined);
-        };
-        element.addEventListener("loadedmetadata", handler);
-      }
-      return;
-    }
     setIsPlaying(false);
     setOrbState("listening");
-  }, [isMultiSegment, isPlaying, playbackSegments.length, segmentIndex]);
+  }, []);
 
   const onAudioError = useCallback(() => {
     setIsPlaying(false);
@@ -208,57 +163,6 @@ export function useModulePlayback(input: UseModulePlaybackInput): UseModulePlayb
     onEnded,
     onAudioError
   };
-}
-
-function buildPlaybackSegments(
-  segments: readonly ModuleAudioSegment[] | undefined,
-  fallbackUrl: string | undefined,
-  fallbackDurationSec: number | undefined
-): PlaybackSegment[] {
-  if (segments && segments.length > 0) {
-    const result: PlaybackSegment[] = [];
-    let cursor = 0;
-    for (const segment of segments) {
-      if (!segment.url) continue;
-      const durationSec = Number.isFinite(segment.durationSec) ? Math.max(0, segment.durationSec) : 0;
-      result.push({
-        url: segment.url,
-        durationSec,
-        startOffsetSec: cursor
-      });
-      cursor += durationSec;
-    }
-    if (result.length > 0) return result;
-  }
-  if (fallbackUrl) {
-    return [
-      {
-        url: fallbackUrl,
-        durationSec: fallbackDurationSec && Number.isFinite(fallbackDurationSec) ? fallbackDurationSec : 0,
-        startOffsetSec: 0
-      }
-    ];
-  }
-  return [];
-}
-
-function findSegmentForTime(
-  segments: readonly PlaybackSegment[],
-  timeSec: number
-): { index: number; offsetWithinSegment: number } {
-  if (segments.length === 0) return { index: 0, offsetWithinSegment: 0 };
-  for (let index = 0; index < segments.length; index += 1) {
-    const segment = segments[index];
-    if (!segment) continue;
-    const end = segment.startOffsetSec + segment.durationSec;
-    if (timeSec < end || index === segments.length - 1) {
-      return {
-        index,
-        offsetWithinSegment: Math.max(0, timeSec - segment.startOffsetSec)
-      };
-    }
-  }
-  return { index: segments.length - 1, offsetWithinSegment: 0 };
 }
 
 function buildTranscript(module: JourneyModule, targetDurationSec: number): TranscriptSegment[] {
