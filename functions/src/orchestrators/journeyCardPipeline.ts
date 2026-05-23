@@ -456,7 +456,11 @@ function buildSegmentRenderInputs(
   module: JourneyModuleRecord,
   voice: VoiceParams
 ): RenderModuleSegmentInput[] | undefined {
-  if (process.env.NARRIO_SFX_ENABLED === "false") return undefined;
+  // SFX pipeline disabled by default. Set NARRIO_SFX_ENABLED=true to re-enable
+  // separate sound-generation calls and segment stitching. While disabled,
+  // bracket cues like [door creaks] flow through as inline ElevenLabs v3
+  // audio tags in the single-TTS render path.
+  if (process.env.NARRIO_SFX_ENABLED !== "true") return undefined;
   const bridges = module.bridges ?? { intro: "", outro: "" };
   const plan = planTtsRenderSegments({ moduleNmd: module.bodyNmd, bridges });
   if (!plan.some((segment) => segment.kind === "sfx")) return undefined;
