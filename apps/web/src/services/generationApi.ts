@@ -2,6 +2,8 @@ import { httpsCallable } from "firebase/functions";
 import { collection, doc, onSnapshot, orderBy, query, type Unsubscribe } from "firebase/firestore";
 import { ensureAnonymousUser, getFirebase } from "./firebase.js";
 
+const CALLABLE_TIMEOUT_MS = 540_000;
+
 export interface CreateGenerationJobInput {
   track: "generate" | "import";
   initialMessage?: string;
@@ -46,7 +48,8 @@ export async function createGenerationJob(
   const { functions } = getFirebase();
   const callable = httpsCallable<CreateGenerationJobInput, CreateGenerationJobResult>(
     functions,
-    "createGenerationJob"
+    "createGenerationJob",
+    { timeout: CALLABLE_TIMEOUT_MS }
   );
   const result = await callable(input);
   return result.data;
@@ -55,16 +58,20 @@ export async function createGenerationJob(
 export async function sendChatTurn(input: SendChatTurnInput): Promise<SendChatTurnResult> {
   await ensureAnonymousUser();
   const { functions } = getFirebase();
-  const callable = httpsCallable<SendChatTurnInput, SendChatTurnResult>(functions, "sendChatTurn");
+  const callable = httpsCallable<SendChatTurnInput, SendChatTurnResult>(
+    functions,
+    "sendChatTurn",
+    { timeout: CALLABLE_TIMEOUT_MS }
+  );
   const result = await callable(input);
   return result.data;
 }
 
 export interface PrepareGenerationPreviewResult {
-  status: "PREVIEW_READY" | "NEEDS_REVIEW";
-  nmd: string;
-  ssml: string;
-  rerunCount: number;
+  status: "PREVIEWING" | "PREVIEW_READY" | "NEEDS_REVIEW";
+  nmd?: string;
+  ssml?: string;
+  rerunCount?: number;
 }
 
 export async function prepareGenerationPreview(jobId: string): Promise<PrepareGenerationPreviewResult> {
@@ -72,7 +79,8 @@ export async function prepareGenerationPreview(jobId: string): Promise<PrepareGe
   const { functions } = getFirebase();
   const callable = httpsCallable<{ jobId: string }, PrepareGenerationPreviewResult>(
     functions,
-    "prepareGenerationPreview"
+    "prepareGenerationPreview",
+    { timeout: CALLABLE_TIMEOUT_MS }
   );
   const result = await callable({ jobId });
   return result.data;
@@ -87,7 +95,7 @@ export async function updateGenerationPreview(input: {
   const callable = httpsCallable<
     { jobId: string; nmd: string },
     { status: "PREVIEW_READY"; nmd: string; ssml: string }
-  >(functions, "updateGenerationPreview");
+  >(functions, "updateGenerationPreview", { timeout: CALLABLE_TIMEOUT_MS });
   const result = await callable(input);
   return result.data;
 }
@@ -95,7 +103,11 @@ export async function updateGenerationPreview(input: {
 export async function publishGenerationJob(jobId: string): Promise<{ status: "DONE" }> {
   await ensureAnonymousUser();
   const { functions } = getFirebase();
-  const callable = httpsCallable<{ jobId: string }, { status: "DONE" }>(functions, "publishGenerationJob");
+  const callable = httpsCallable<{ jobId: string }, { status: "DONE" }>(
+    functions,
+    "publishGenerationJob",
+    { timeout: CALLABLE_TIMEOUT_MS }
+  );
   const result = await callable({ jobId });
   return result.data;
 }
@@ -132,6 +144,7 @@ export interface JobDocumentSnapshot {
   previewSsml: string;
   status: string;
   activity: string | null;
+  errorMessage: string | null;
   storyId: string | null;
 }
 
@@ -149,11 +162,17 @@ export function subscribeToJobDocument(
       || String(data["finalNmdPreview"] ?? "")
       || String(data["structuredNmd"] ?? "")
       || String(data["draftDocument"] ?? "");
+    const error = data["error"];
+    const errorMessage =
+      error && typeof error === "object" && typeof (error as Record<string, unknown>)["message"] === "string"
+        ? String((error as Record<string, unknown>)["message"])
+        : null;
     onUpdate({
       document,
       previewSsml: String(data["previewSsml"] ?? data["ssml"] ?? ""),
       status: String(data["status"] ?? "PENDING"),
       activity: typeof data["activity"] === "string" ? data["activity"] : null,
+      errorMessage,
       storyId: typeof data["storyId"] === "string" ? data["storyId"] : null
     });
   });

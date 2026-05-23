@@ -38,7 +38,14 @@ export function DocumentPane({
   const cueCount = countCueTokens(draftDocument);
   const title = useMemo(() => extractTitle(draftDocument) ?? "The Untitled Story", [draftDocument]);
 
-  const inProgress = jobStatus === "PREVIEWING" || jobStatus === "PUBLISHING" || building || publishing;
+  const pipelineRunning =
+    jobStatus === "PREVIEWING"
+    || jobStatus === "STRUCTURING"
+    || jobStatus === "VALIDATING"
+    || jobStatus === "ENRICHING"
+    || jobStatus === "COMPILING"
+    || jobStatus === "PUBLISHING";
+  const inProgress = pipelineRunning || building || publishing;
   const canBuildPreview = hasContent && !previewReady && !inProgress && !needsReview;
   const canPublish = previewReady && !finalized && !inProgress && !dirty;
 
@@ -117,7 +124,7 @@ export function DocumentPane({
               }
             >
               <Sparkles size={14} aria-hidden="true" />
-              {building || jobStatus === "PREVIEWING" ? "Building preview..." : "Build preview"}
+              {inProgress ? "Building preview..." : "Build preview"}
             </button>
           </div>
         )}
@@ -154,8 +161,8 @@ export function DocumentPane({
           <p className="document-pane__status">
             {needsReview
               ? "Needs review. The structure could not be approved after retries."
-              : building || jobStatus === "PREVIEWING"
-                ? "Running enricher... this can take a minute."
+              : inProgress
+                ? "Building the final preview in the background. You can stay on this page while Narrio prepares the script and SSML."
                 : `Status: ${jobStatus.toLowerCase()}...`}
           </p>
         )}

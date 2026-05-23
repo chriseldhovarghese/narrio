@@ -20,6 +20,7 @@ export { sendChatTurn } from "./api/sendChatTurn.js";
 export { onJobCreated } from "./triggers/onJobCreated.js";
 export { onJobFinalized } from "./triggers/onJobFinalized.js";
 export { onModuleProgressEvent } from "./triggers/onModuleProgressEvent.js";
+export { onPreviewRequested } from "./triggers/onPreviewRequested.js";
 export { onStoryModularizing } from "./triggers/onStoryModularizing.js";
 export { onStoryUpload } from "./triggers/onStoryUpload.js";
 export { runImportTrigger } from "./triggers/runImportTrigger.js";

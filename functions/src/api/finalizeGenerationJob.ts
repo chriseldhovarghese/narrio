@@ -1,7 +1,7 @@
 import { getFirestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import {
-  prepareGenerationPreviewForUser,
+  requestGenerationPreviewForUser,
   type GenerationJobRequest,
   type PrepareGenerationPreviewResult
 } from "./generationPreview.js";
@@ -11,12 +11,12 @@ import {
  * and deliberately does not publish to the Library.
  */
 export const finalizeGenerationJob = onCall<GenerationJobRequest, Promise<PrepareGenerationPreviewResult>>(
-  { timeoutSeconds: 300, memory: "1GiB" },
+  { timeoutSeconds: 60, memory: "512MiB" },
   async (request) => {
     if (!request.auth?.uid) {
       throw new HttpsError("unauthenticated", "Sign in to finalize.");
     }
-    return prepareGenerationPreviewForUser({
+    return requestGenerationPreviewForUser({
       firestore: getFirestore(),
       jobId: request.data.jobId,
       uid: request.auth.uid

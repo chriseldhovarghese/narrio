@@ -100,6 +100,10 @@ export function useGenerationChat(options: UseGenerationChatOptions = {}): UseGe
       setJobStatus(snap.status as JobStatus);
       setActivity(snap.activity);
       setStoryId(snap.storyId);
+      if (snap.status === "FAILED" && snap.errorMessage) {
+        setErrorMessage(snap.errorMessage);
+        setStatus("error");
+      }
     });
     return () => {
       unsubMessages.current?.();

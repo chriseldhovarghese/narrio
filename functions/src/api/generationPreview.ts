@@ -1,4 +1,5 @@
 import { FieldValue, getFirestore, type Firestore } from "firebase-admin/firestore";
+import { logger } from "firebase-functions";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import {
   compileNmd,
@@ -15,10 +16,10 @@ export interface GenerationJobRequest {
 }
 
 export interface PrepareGenerationPreviewResult {
-  status: "PREVIEW_READY" | "NEEDS_REVIEW";
-  nmd: string;
-  ssml: string;
-  rerunCount: number;
+  status: "PREVIEWING" | "PREVIEW_READY" | "NEEDS_REVIEW";
+  nmd?: string;
+  ssml?: string;
+  rerunCount?: number;
 }
 
 export interface PublishGenerationJobResult {
@@ -37,10 +38,10 @@ export interface UpdateGenerationPreviewResult {
 }
 
 export const prepareGenerationPreview = onCall<GenerationJobRequest>(
-  { timeoutSeconds: 300, memory: "1GiB" },
+  { timeoutSeconds: 60, memory: "512MiB" },
   async (request) => {
     const uid = requireUid(request.auth?.uid, "Sign in to prepare a preview.");
-    return prepareGenerationPreviewForUser({
+    return requestGenerationPreviewForUser({
       firestore: getFirestore(),
       jobId: request.data.jobId,
       uid
@@ -62,7 +63,7 @@ export const updateGenerationPreview = onCall<UpdateGenerationPreviewRequest>(
     assertOwnedGenerateJob(jobSnap.exists, job, uid);
     assertJobCanUpdatePreview(job);
 
-    const compiled = compileNmd(nmd);
+    const compiled = compilePreviewNmd(nmd);
     await jobRef.set(
       {
         status: "PREVIEW_READY",
@@ -186,6 +187,8 @@ export async function prepareGenerationPreviewForUser(options: {
         previewSsml: result.compiled.ssml,
         rerunCount: result.rerunCount,
         previewPreparedAt: FieldValue.serverTimestamp(),
+        activity: FieldValue.delete(),
+        error: FieldValue.delete(),
         updatedAt: FieldValue.serverTimestamp()
       },
       { merge: true }
@@ -199,16 +202,67 @@ export async function prepareGenerationPreviewForUser(options: {
     };
   } catch (caught) {
     const message = caught instanceof Error ? caught.message : String(caught);
+    logger.error("Generation preview failed.", {
+      jobId,
+      phase: "PREVIEWING",
+      message
+    });
     await jobRef.set(
       {
         status: "FAILED",
         error: { phase: "PREVIEWING", message, recoverable: true },
+        activity: FieldValue.delete(),
         updatedAt: FieldValue.serverTimestamp()
       },
       { merge: true }
     );
     throw new HttpsError("internal", message);
   }
+}
+
+export async function requestGenerationPreviewForUser(options: {
+  firestore: Firestore;
+  jobId: string;
+  uid: string;
+}): Promise<PrepareGenerationPreviewResult> {
+  const jobId = requireJobId(options.jobId);
+  const jobRef = options.firestore.collection("generationJobs").doc(jobId);
+  const jobSnap = await jobRef.get();
+  const job = jobSnap.data();
+  assertOwnedGenerateJob(jobSnap.exists, job, options.uid);
+
+  const draftDocument = String(job["draftDocument"] ?? "");
+  if (!draftDocument.trim()) {
+    throw new HttpsError("failed-precondition", "Cannot prepare an empty draft.");
+  }
+  if (typeof job["storyId"] === "string" && job["storyId"].trim()) {
+    throw new HttpsError("failed-precondition", "This job is already in the library.");
+  }
+  const status = String(job["status"] ?? "");
+  if (status === "PREVIEWING" || status === "STRUCTURING" || status === "VALIDATING" || status === "ENRICHING" || status === "COMPILING") {
+    return { status: "PREVIEWING" };
+  }
+  if (status === "PREVIEW_READY") {
+    return {
+      status: "PREVIEW_READY",
+      nmd: String(job["enrichedNmd"] ?? ""),
+      ssml: String(job["previewSsml"] ?? ""),
+      rerunCount: typeof job["rerunCount"] === "number" ? job["rerunCount"] : 0
+    };
+  }
+
+  await jobRef.set(
+    {
+      status: "PREVIEWING",
+      activity: "PREVIEWING",
+      previewRequestedAt: FieldValue.serverTimestamp(),
+      error: FieldValue.delete(),
+      updatedAt: FieldValue.serverTimestamp()
+    },
+    { merge: true }
+  );
+
+  return { status: "PREVIEWING" };
 }
 
 export async function publishGenerationJobForUser(options: {
@@ -278,5 +332,14 @@ function assertJobCanUpdatePreview(job: Record<string, unknown>): void {
   const status = String(job["status"] ?? "");
   if (status === "DONE" || status === "FINALIZED" || status === "PUBLISHING") {
     throw new HttpsError("failed-precondition", "Published jobs cannot be edited from the preview.");
+  }
+}
+
+function compilePreviewNmd(nmd: string): ReturnType<typeof compileNmd> {
+  try {
+    return compileNmd(nmd);
+  } catch (caught) {
+    const message = caught instanceof Error ? caught.message : String(caught);
+    throw new HttpsError("invalid-argument", `The preview script is not valid Narrio Markdown: ${message}`);
   }
 }
