@@ -1,5 +1,5 @@
 import { httpsCallable } from "firebase/functions";
-import { ensureAnonymousUser, getFirebase } from "./firebase.js";
+import { ensureSignedInUser, getFirebase } from "./firebase.js";
 
 export interface DeleteGenerationSessionResult {
   ok: boolean;
@@ -9,7 +9,7 @@ export interface DeleteGenerationSessionResult {
 }
 
 export async function deleteGenerationSession(sessionId: string): Promise<DeleteGenerationSessionResult> {
-  await ensureAnonymousUser();
+  await ensureSignedInUser();
   const { functions } = getFirebase();
   const callable = httpsCallable<{ sessionId: string }, DeleteGenerationSessionResult>(
     functions,

@@ -1,5 +1,6 @@
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { requireSignedInUid } from "./auth.js";
 
 export interface CreateGenerationJobRequest {
   track: "generate" | "import";
@@ -22,11 +23,7 @@ export interface CreateGenerationJobRequest {
 }
 
 export const createGenerationJob = onCall<CreateGenerationJobRequest>(async (request) => {
-  if (!request.auth?.uid) {
-    throw new HttpsError("unauthenticated", "Sign in to create a generation job.");
-  }
-
-  const uid = request.auth.uid;
+  const uid = requireSignedInUid(request.auth, "Sign in to create a generation job.");
   const data = request.data;
 
   if (data.track !== "generate" && data.track !== "import") {

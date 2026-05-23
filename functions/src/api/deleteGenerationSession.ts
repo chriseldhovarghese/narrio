@@ -6,6 +6,7 @@ import {
   type DocumentReference
 } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { requireSignedInUid } from "./auth.js";
 
 export interface DeleteGenerationSessionRequest {
   sessionId: string;
@@ -22,9 +23,7 @@ export const deleteGenerationSession = onCall<
   DeleteGenerationSessionRequest,
   Promise<DeleteGenerationSessionResponse>
 >(async (request) => {
-  if (!request.auth?.uid) {
-    throw new HttpsError("unauthenticated", "Sign in to delete a session.");
-  }
+  const uid = requireSignedInUid(request.auth, "Sign in to delete a session.");
 
   const sessionId = request.data.sessionId?.trim();
   if (!sessionId) throw new HttpsError("invalid-argument", "sessionId is required.");
@@ -40,7 +39,7 @@ export const deleteGenerationSession = onCall<
   }
 
   const session = sessionSnap.data() ?? {};
-  if (session["uid"] !== request.auth.uid) {
+  if (session["uid"] !== uid) {
     throw new HttpsError("permission-denied", "You can only delete your own sessions.");
   }
 
@@ -53,7 +52,7 @@ export const deleteGenerationSession = onCall<
     const jobSnap = await jobRef.get();
     const job = jobSnap.data();
     if (jobSnap.exists && job) {
-      if (job["uid"] !== request.auth.uid) {
+      if (job["uid"] !== uid) {
         throw new HttpsError("permission-denied", "Linked job is not owned by this account.");
       }
 

@@ -1,6 +1,6 @@
 import type { PlaybackToolArgs, PlaybackToolName, RealtimeEvent, RealtimeOrbState } from "@narrio/shared";
 import { httpsCallable } from "firebase/functions";
-import { ensureAnonymousUser, getFirebase } from "./firebase.js";
+import { ensureSignedInUser, getFirebase } from "./firebase.js";
 
 export interface RealtimePlaybackSessionRequest {
   storyId: string;
@@ -32,7 +32,7 @@ export interface PlaybackRailMessage {
 export async function startRealtimePlaybackSession(
   input: RealtimePlaybackSessionRequest
 ): Promise<RealtimePlaybackSession> {
-  await ensureAnonymousUser();
+  await ensureSignedInUser();
   const { functions } = getFirebase();
   const callable = httpsCallable<RealtimePlaybackSessionRequest, RealtimePlaybackSession>(
     functions,

@@ -8,9 +8,11 @@ import {
   PanelLeftOpen,
   Plus,
   Settings,
+  LogOut,
   Trash2
 } from "lucide-react";
 import { useSessions, type GenerationSessionSummary } from "../../hooks/useSessions.js";
+import { useAuth } from "../../hooks/useAuth.js";
 import { deleteGenerationSession } from "../../services/sessionApi.js";
 
 interface SidebarProps {
@@ -21,6 +23,7 @@ interface SidebarProps {
 export function Sidebar({ expanded, onToggle }: SidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { signOutUser, user } = useAuth();
   const { sessions, loading } = useSessions();
   const [now, setNow] = useState(() => Date.now());
   const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
@@ -136,10 +139,23 @@ export function Sidebar({ expanded, onToggle }: SidebarProps) {
       </div>
 
       <div className="side-rail__foot">
+        {expanded && (
+          <p className="side-rail__account" title={user?.email ?? "Signed in"}>
+            {user?.email ?? "Signed in"}
+          </p>
+        )}
         <Link to="/settings" className="side-rail__foot-link">
           <Settings size={15} strokeWidth={1.7} aria-hidden="true" />
           <span>Settings</span>
         </Link>
+        <button
+          type="button"
+          className="side-rail__foot-link side-rail__foot-button"
+          onClick={() => void signOutUser()}
+        >
+          <LogOut size={15} strokeWidth={1.7} aria-hidden="true" />
+          <span>Log out</span>
+        </button>
       </div>
     </aside>
   );

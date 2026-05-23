@@ -1,6 +1,6 @@
 import { httpsCallable } from "firebase/functions";
 import { collection, doc, onSnapshot, orderBy, query, type Unsubscribe } from "firebase/firestore";
-import { ensureAnonymousUser, getFirebase } from "./firebase.js";
+import { ensureSignedInUser, getFirebase } from "./firebase.js";
 
 const CALLABLE_TIMEOUT_MS = 540_000;
 
@@ -44,7 +44,7 @@ export interface ChatMessageDoc {
 export async function createGenerationJob(
   input: CreateGenerationJobInput
 ): Promise<CreateGenerationJobResult> {
-  await ensureAnonymousUser();
+  await ensureSignedInUser();
   const { functions } = getFirebase();
   const callable = httpsCallable<CreateGenerationJobInput, CreateGenerationJobResult>(
     functions,
@@ -56,7 +56,7 @@ export async function createGenerationJob(
 }
 
 export async function sendChatTurn(input: SendChatTurnInput): Promise<SendChatTurnResult> {
-  await ensureAnonymousUser();
+  await ensureSignedInUser();
   const { functions } = getFirebase();
   const callable = httpsCallable<SendChatTurnInput, SendChatTurnResult>(
     functions,
@@ -75,7 +75,7 @@ export interface PrepareGenerationPreviewResult {
 }
 
 export async function prepareGenerationPreview(jobId: string): Promise<PrepareGenerationPreviewResult> {
-  await ensureAnonymousUser();
+  await ensureSignedInUser();
   const { functions } = getFirebase();
   const callable = httpsCallable<{ jobId: string }, PrepareGenerationPreviewResult>(
     functions,
@@ -90,7 +90,7 @@ export async function updateGenerationPreview(input: {
   jobId: string;
   nmd: string;
 }): Promise<{ status: "PREVIEW_READY"; nmd: string; ssml: string }> {
-  await ensureAnonymousUser();
+  await ensureSignedInUser();
   const { functions } = getFirebase();
   const callable = httpsCallable<
     { jobId: string; nmd: string },
@@ -101,7 +101,7 @@ export async function updateGenerationPreview(input: {
 }
 
 export async function publishGenerationJob(jobId: string): Promise<{ status: "DONE" }> {
-  await ensureAnonymousUser();
+  await ensureSignedInUser();
   const { functions } = getFirebase();
   const callable = httpsCallable<{ jobId: string }, { status: "DONE" }>(
     functions,

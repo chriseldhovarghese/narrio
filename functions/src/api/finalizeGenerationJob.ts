@@ -1,5 +1,6 @@
 import { getFirestore } from "firebase-admin/firestore";
-import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { onCall } from "firebase-functions/v2/https";
+import { requireSignedInUid } from "./auth.js";
 import {
   requestGenerationPreviewForUser,
   type GenerationJobRequest,
@@ -13,13 +14,11 @@ import {
 export const finalizeGenerationJob = onCall<GenerationJobRequest, Promise<PrepareGenerationPreviewResult>>(
   { timeoutSeconds: 60, memory: "512MiB" },
   async (request) => {
-    if (!request.auth?.uid) {
-      throw new HttpsError("unauthenticated", "Sign in to finalize.");
-    }
+    const uid = requireSignedInUid(request.auth, "Sign in to finalize.");
     return requestGenerationPreviewForUser({
       firestore: getFirestore(),
       jobId: request.data.jobId,
-      uid: request.auth.uid
+      uid
     });
   }
 );

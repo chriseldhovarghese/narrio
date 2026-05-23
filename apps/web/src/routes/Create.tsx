@@ -10,10 +10,18 @@ import "./create.css";
 
 type CreateMode = "welcome" | "active";
 
-export function Create() {
+interface CreateProps {
+  authRequired?: boolean;
+  onAuthRequired?: (mode?: "login" | "signup") => void;
+}
+
+export function Create({ authRequired = false, onAuthRequired }: CreateProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const sessionJobId = useMemo(() => new URLSearchParams(location.search).get("session"), [location.search]);
+  const sessionJobId = useMemo(
+    () => (authRequired ? null : new URLSearchParams(location.search).get("session")),
+    [authRequired, location.search]
+  );
   const onJobId = useCallback(
     (jobId: string) => {
       const encoded = encodeURIComponent(jobId);
@@ -63,6 +71,8 @@ export function Create() {
               onSend={async (text, file) => {
                 await chat.sendMessage(text, file);
               }}
+              authRequired={authRequired}
+              onAuthRequired={() => onAuthRequired?.("login")}
               disabled={chat.status === "creating" || chat.status === "uploading"}
               errorMessage={chat.errorMessage}
             />

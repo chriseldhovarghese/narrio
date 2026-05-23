@@ -10,6 +10,7 @@ import {
   type ChatMessage,
   type TrackAGenerateJob
 } from "@narrio/relay/pipeline";
+import { requireSignedInUid } from "./auth.js";
 
 export interface GenerationJobRequest {
   jobId: string;
@@ -40,7 +41,7 @@ export interface UpdateGenerationPreviewResult {
 export const prepareGenerationPreview = onCall<GenerationJobRequest>(
   { timeoutSeconds: 60, memory: "512MiB" },
   async (request) => {
-    const uid = requireUid(request.auth?.uid, "Sign in to prepare a preview.");
+    const uid = requireSignedInUid(request.auth, "Sign in to prepare a preview.");
     return requestGenerationPreviewForUser({
       firestore: getFirestore(),
       jobId: request.data.jobId,
@@ -52,7 +53,7 @@ export const prepareGenerationPreview = onCall<GenerationJobRequest>(
 export const updateGenerationPreview = onCall<UpdateGenerationPreviewRequest>(
   { timeoutSeconds: 60, memory: "512MiB" },
   async (request) => {
-    const uid = requireUid(request.auth?.uid, "Sign in to update a preview.");
+    const uid = requireSignedInUid(request.auth, "Sign in to update a preview.");
     const nmd = request.data.nmd?.trim();
     if (!nmd) throw new HttpsError("invalid-argument", "nmd is required.");
 
@@ -86,7 +87,7 @@ export const updateGenerationPreview = onCall<UpdateGenerationPreviewRequest>(
 export const publishGenerationJob = onCall<GenerationJobRequest>(
   { timeoutSeconds: 60, memory: "512MiB" },
   async (request) => {
-    const uid = requireUid(request.auth?.uid, "Sign in to publish.");
+    const uid = requireSignedInUid(request.auth, "Sign in to publish.");
     return publishGenerationJobForUser({
       firestore: getFirestore(),
       jobId: request.data.jobId,
@@ -299,11 +300,6 @@ export async function publishGenerationJobForUser(options: {
   );
 
   return { status: "DONE" };
-}
-
-function requireUid(uid: string | undefined, message: string): string {
-  if (!uid) throw new HttpsError("unauthenticated", message);
-  return uid;
 }
 
 function requireJobId(value: string | undefined): string {

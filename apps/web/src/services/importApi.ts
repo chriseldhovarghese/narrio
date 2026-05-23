@@ -1,5 +1,5 @@
 import { ref, uploadBytes } from "firebase/storage";
-import { ensureAnonymousUser, getFirebase } from "./firebase.js";
+import { ensureSignedInUser, getFirebase } from "./firebase.js";
 import { createGenerationJob } from "./generationApi.js";
 
 export interface UploadImportResult {
@@ -10,7 +10,7 @@ export interface UploadImportResult {
 }
 
 export async function uploadImportFile(file: File): Promise<UploadImportResult> {
-  const user = await ensureAnonymousUser();
+  const user = await ensureSignedInUser();
   const { storage } = getFirebase();
   const fileName = sanitizeFileName(file.name || "import");
   const kind = inferImportKind(file);

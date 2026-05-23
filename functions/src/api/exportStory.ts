@@ -2,6 +2,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { exportNmdToMarkdown, exportNmdToPdf } from "@narrio/relay/pipeline";
+import { requireSignedInUid } from "./auth.js";
 
 export interface ExportStoryRequest {
   jobId: string;
@@ -24,9 +25,7 @@ export interface ExportStoryResponse {
 export const exportStory = onCall<ExportStoryRequest, Promise<ExportStoryResponse>>(
   { memory: "512MiB", timeoutSeconds: 60 },
   async (request) => {
-    if (!request.auth?.uid) {
-      throw new HttpsError("unauthenticated", "Sign in to export a story.");
-    }
+    const uid = requireSignedInUid(request.auth, "Sign in to export a story.");
     const { jobId, format } = request.data ?? ({} as ExportStoryRequest);
     if (!jobId || typeof jobId !== "string") {
       throw new HttpsError("invalid-argument", "jobId is required.");
@@ -45,7 +44,7 @@ export const exportStory = onCall<ExportStoryRequest, Promise<ExportStoryRespons
     if (!data) {
       throw new HttpsError("not-found", "Job document is empty.");
     }
-    if (data["uid"] !== request.auth.uid) {
+    if (data["uid"] !== uid) {
       throw new HttpsError("permission-denied", "Not your job.");
     }
 
@@ -71,7 +70,7 @@ export const exportStory = onCall<ExportStoryRequest, Promise<ExportStoryRespons
     }
 
     const fileName = `${jobId}.${extension}`;
-    const storagePath = `exports/${request.auth.uid}/${fileName}`;
+    const storagePath = `exports/${uid}/${fileName}`;
 
     const bucket = getStorage().bucket();
     const file = bucket.file(storagePath);
@@ -80,7 +79,7 @@ export const exportStory = onCall<ExportStoryRequest, Promise<ExportStoryRespons
       resumable: false,
       metadata: {
         cacheControl: "private, max-age=0",
-        metadata: { uid: request.auth.uid, jobId, format }
+        metadata: { uid, jobId, format }
       }
     });
 

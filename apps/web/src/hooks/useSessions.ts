@@ -11,7 +11,7 @@ import {
   type Firestore,
   type Unsubscribe
 } from "firebase/firestore";
-import { ensureAnonymousUser, getFirebase, isFirebaseConfigured } from "../services/firebase.js";
+import { ensureSignedInUser, getFirebase, isFirebaseConfigured } from "../services/firebase.js";
 
 export interface GenerationSessionSummary {
   id: string;
@@ -53,7 +53,7 @@ export function useSessions(): UseSessionsResult {
 
     (async () => {
       try {
-        const user = await ensureAnonymousUser();
+        const user = await ensureSignedInUser();
         if (cancelled) return;
         const { firestore } = getFirebase();
         const q = query(

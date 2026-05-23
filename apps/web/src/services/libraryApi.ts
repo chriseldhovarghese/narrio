@@ -17,7 +17,7 @@ import {
   type QueryDocumentSnapshot,
   type Unsubscribe
 } from "firebase/firestore";
-import { ensureAnonymousUser, getFirebase } from "./firebase.js";
+import { ensureSignedInUser, getFirebase } from "./firebase.js";
 
 export type LibraryStory = Story;
 
@@ -51,7 +51,7 @@ const AGE_RANGES = new Set<AgeRange>(["3-5", "5-7", "7-9", "9-12", "12+", "all"]
 export async function subscribeToLibraryStories(
   handlers: LibrarySubscriptionHandlers
 ): Promise<Unsubscribe> {
-  const user = await ensureAnonymousUser();
+  const user = await ensureSignedInUser();
   const { firestore } = getFirebase();
   const storiesQuery = query(
     collection(firestore, "stories"),
@@ -71,7 +71,7 @@ export async function subscribeToLibraryStories(
 }
 
 export async function deleteLibraryStory(storyId: string): Promise<void> {
-  await ensureAnonymousUser();
+  await ensureSignedInUser();
   const { functions } = getFirebase();
   const callable = httpsCallable<{ storyId: string }, { ok: boolean; deletedDocuments: number }>(
     functions,

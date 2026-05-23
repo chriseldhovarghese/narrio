@@ -4,6 +4,7 @@ import {
   createFirestoreJourneyCardStore,
   runJourneyCardPipeline
 } from "../orchestrators/journeyCardPipeline.js";
+import { requireSignedInUid } from "./auth.js";
 
 export interface RetryStoryRenderingRequest {
   storyId: string;
@@ -34,9 +35,7 @@ export const retryStoryRendering = onCall<
 >(
   { memory: "1GiB", timeoutSeconds: 540 },
   async (request) => {
-    if (!request.auth?.uid) {
-      throw new HttpsError("unauthenticated", "Sign in to retry story rendering.");
-    }
+    const uid = requireSignedInUid(request.auth, "Sign in to retry story rendering.");
     const { storyId } = request.data ?? ({} as RetryStoryRenderingRequest);
     if (!storyId || typeof storyId !== "string") {
       throw new HttpsError("invalid-argument", "storyId is required.");
@@ -49,7 +48,7 @@ export const retryStoryRendering = onCall<
       throw new HttpsError("not-found", "Story not found.");
     }
     const data = snap.data();
-    if (!data || data["uid"] !== request.auth.uid) {
+    if (!data || data["uid"] !== uid) {
       throw new HttpsError("permission-denied", "Not your story.");
     }
 

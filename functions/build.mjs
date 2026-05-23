@@ -67,6 +67,8 @@ const deployPkg = {
     "@google/genai": "^1.46.0",
     "@google-cloud/vision": "^4.3.2",
     "pdf-parse": "^1.1.1",
+    "pdfjs-dist": pkg.dependencies["pdfjs-dist"] ?? "^4.10.38",
+    "@napi-rs/canvas": pkg.dependencies["@napi-rs/canvas"] ?? "^0.1.78",
     "openai": pkg.dependencies.openai,
     "epub2": pkg.dependencies.epub2,
     "chardet": pkg.dependencies.chardet,

@@ -23,7 +23,7 @@ import {
   type Unsubscribe
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
-import { ensureAnonymousUser, getFirebase } from "./firebase.js";
+import { ensureSignedInUser, getFirebase } from "./firebase.js";
 import { storyFromDocumentData, type LibraryStory } from "./libraryApi.js";
 
 export interface RetryStoryRenderingResult {
@@ -34,7 +34,7 @@ export interface RetryStoryRenderingResult {
 }
 
 export async function retryStoryRendering(storyId: string): Promise<RetryStoryRenderingResult> {
-  await ensureAnonymousUser();
+  await ensureSignedInUser();
   const { functions } = getFirebase();
   const callable = httpsCallable<{ storyId: string }, RetryStoryRenderingResult>(
     functions,
@@ -51,7 +51,7 @@ export async function recordModuleProgressEvent(input: {
   positionSec: number;
   orbState?: RealtimeOrbState;
 }): Promise<void> {
-  await ensureAnonymousUser();
+  await ensureSignedInUser();
   const { firestore } = getFirebase();
   await addDoc(collection(firestore, "stories", input.storyId, "progressEvents"), {
     moduleId: input.moduleId,
@@ -93,7 +93,7 @@ export async function subscribeToStoryJourney(
   storyId: string,
   handlers: StoryJourneySubscriptionHandlers
 ): Promise<Unsubscribe> {
-  await ensureAnonymousUser();
+  await ensureSignedInUser();
   const { firestore } = getFirebase();
   let modulesUnsubscribe: Unsubscribe | null = null;
 

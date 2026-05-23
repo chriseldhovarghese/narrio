@@ -1,5 +1,5 @@
 import { initializeApp, type FirebaseApp } from "firebase/app";
-import { getAuth, signInAnonymously, type Auth, type User } from "firebase/auth";
+import { getAuth, type Auth, type User } from "firebase/auth";
 import { getFirestore, type Firestore } from "firebase/firestore";
 import { getFunctions, type Functions } from "firebase/functions";
 import { getStorage, type FirebaseStorage } from "firebase/storage";
@@ -13,7 +13,7 @@ export interface NarrioFirebaseHandles {
 }
 
 let cached: NarrioFirebaseHandles | null = null;
-let pendingAnonymousUser: Promise<User> | null = null;
+let pendingSignedInUser: Promise<User> | null = null;
 
 export function isFirebaseConfigured(): boolean {
   return Boolean(import.meta.env.VITE_FIREBASE_API_KEY);
@@ -46,26 +46,29 @@ export function getFirebase(): NarrioFirebaseHandles {
   return cached;
 }
 
-export async function ensureAnonymousUser(): Promise<User> {
+export async function ensureSignedInUser(): Promise<User> {
   const { auth } = getFirebase();
-  if (auth.currentUser) return auth.currentUser;
-  if (pendingAnonymousUser) return pendingAnonymousUser;
+  if (isSignedInUser(auth.currentUser)) return auth.currentUser;
+  if (pendingSignedInUser) return pendingSignedInUser;
 
   const userPromise = new Promise<User>((resolve, reject) => {
     const unsubscribe = auth.onAuthStateChanged((user) => {
-      if (user) {
+      if (isSignedInUser(user)) {
         unsubscribe();
         resolve(user);
+      } else {
+        unsubscribe();
+        reject(new Error("Sign in to continue."));
       }
     });
-    signInAnonymously(auth).catch((error) => {
-      unsubscribe();
-      reject(error instanceof Error ? error : new Error(String(error)));
-    });
   }).finally(() => {
-    pendingAnonymousUser = null;
+    pendingSignedInUser = null;
   });
-  pendingAnonymousUser = userPromise;
+  pendingSignedInUser = userPromise;
 
   return userPromise;
+}
+
+export function isSignedInUser(user: User | null): user is User {
+  return Boolean(user && !user.isAnonymous);
 }

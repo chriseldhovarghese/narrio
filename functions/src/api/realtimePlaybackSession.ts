@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { requireSignedInUid } from "./auth.js";
 
 export interface RealtimePlaybackSessionRequest {
   storyId: string;
@@ -26,9 +27,7 @@ export const realtimePlaybackSession = onCall<
   RealtimePlaybackSessionRequest,
   Promise<RealtimePlaybackSessionResponse>
 >(async (request) => {
-  if (!request.auth?.uid) {
-    throw new HttpsError("unauthenticated", "Sign in to start realtime playback.");
-  }
+  const uid = requireSignedInUid(request.auth, "Sign in to start realtime playback.");
 
   const { storyId, moduleId } = request.data ?? ({} as RealtimePlaybackSessionRequest);
   if (!storyId || typeof storyId !== "string") {
@@ -44,7 +43,7 @@ export const realtimePlaybackSession = onCall<
   if (!storySnap.exists || !story) {
     throw new HttpsError("not-found", "Story not found.");
   }
-  if (story["uid"] !== request.auth.uid) {
+  if (story["uid"] !== uid) {
     throw new HttpsError("permission-denied", "Not your story.");
   }
 
@@ -53,7 +52,7 @@ export const realtimePlaybackSession = onCall<
     throw new HttpsError("not-found", "Module not found.");
   }
 
-  return createRealtimeSession({ storyId, moduleId, uid: request.auth.uid });
+  return createRealtimeSession({ storyId, moduleId, uid });
 });
 
 async function createRealtimeSession(input: {

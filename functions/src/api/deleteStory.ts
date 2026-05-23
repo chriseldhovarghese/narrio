@@ -1,6 +1,7 @@
 import { FieldPath, getFirestore, type CollectionReference } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { requireSignedInUid } from "./auth.js";
 
 export interface DeleteStoryRequest {
   storyId: string;
@@ -12,9 +13,7 @@ export interface DeleteStoryResponse {
 }
 
 export const deleteStory = onCall<DeleteStoryRequest, Promise<DeleteStoryResponse>>(async (request) => {
-  if (!request.auth?.uid) {
-    throw new HttpsError("unauthenticated", "Sign in to delete a story.");
-  }
+  const uid = requireSignedInUid(request.auth, "Sign in to delete a story.");
 
   const storyId = request.data?.storyId?.trim();
   if (!storyId) {
@@ -30,7 +29,7 @@ export const deleteStory = onCall<DeleteStoryRequest, Promise<DeleteStoryRespons
   if (!snapshot.exists) {
     return { ok: true, deletedDocuments: 0 };
   }
-  if (snapshot.data()?.["uid"] !== request.auth.uid) {
+  if (snapshot.data()?.["uid"] !== uid) {
     throw new HttpsError("permission-denied", "You can only delete your own stories.");
   }
   const storyData = snapshot.data() ?? {};

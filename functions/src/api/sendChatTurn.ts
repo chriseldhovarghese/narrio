@@ -2,6 +2,7 @@ import { FieldValue, getFirestore, type DocumentReference } from "firebase-admin
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { compileNmd } from "@narrio/shared";
 import { createVertexGeminiClient, runChatTurn, type ChatMessage } from "@narrio/relay/pipeline";
+import { requireSignedInUid } from "./auth.js";
 
 export interface SendChatTurnRequest {
   jobId: string;
@@ -11,9 +12,7 @@ export interface SendChatTurnRequest {
 export const sendChatTurn = onCall<SendChatTurnRequest>(
   { timeoutSeconds: 300, memory: "1GiB" },
   async (request) => {
-    if (!request.auth?.uid) {
-      throw new HttpsError("unauthenticated", "Sign in to chat.");
-    }
+    const uid = requireSignedInUid(request.auth, "Sign in to chat.");
     if (!request.data.jobId) throw new HttpsError("invalid-argument", "jobId is required.");
     if (!request.data.message?.trim()) throw new HttpsError("invalid-argument", "message is required.");
 
@@ -25,7 +24,7 @@ export const sendChatTurn = onCall<SendChatTurnRequest>(
     if (!jobSnap.exists || !job) {
       throw new HttpsError("not-found", `Job ${request.data.jobId} not found.`);
     }
-    if (job["uid"] !== request.auth.uid) {
+    if (job["uid"] !== uid) {
       throw new HttpsError("permission-denied", "You do not own this job.");
     }
     if (job["track"] !== "generate") {
