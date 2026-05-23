@@ -72,6 +72,38 @@ describe("planTtsRenderSegments", () => {
     expect(planTtsRenderSegments({ moduleNmd: "", bridges: { intro: "", outro: "" } })).toEqual([]);
   });
 
+  it("strips frontmatter, headings, and metadata-line braces from moduleNmd", () => {
+    const moduleNmd = [
+      "---",
+      "title: Ember Finds the Moon",
+      "author: Narrio",
+      "defaultMood: cozy",
+      "---",
+      "",
+      "# Chapter 1",
+      "{mood: cozy, pace: 0.95}",
+      "",
+      "Quiet steps. [door creaks] The room was empty."
+    ].join("\n");
+
+    const segments = planTtsRenderSegments({
+      moduleNmd,
+      bridges: { intro: "Previously, the cave was quiet.", outro: "Next, the wind picked up." }
+    });
+
+    const flatText = segments
+      .filter((segment): segment is { kind: "narration"; text: string } => segment.kind === "narration")
+      .map((segment) => segment.text)
+      .join(" ");
+    expect(flatText).not.toContain("title:");
+    expect(flatText).not.toContain("author:");
+    expect(flatText).not.toContain("defaultMood:");
+    expect(flatText).not.toContain("# Chapter 1");
+    expect(flatText).toContain("Quiet steps.");
+    expect(flatText).toContain("The room was empty.");
+    expect(segments.some((segment) => segment.kind === "sfx" && segment.prompt === "door creaks")).toBe(true);
+  });
+
   it("joins bridges around module body", () => {
     const segments = planTtsRenderSegments({
       moduleNmd: "Body. [heartbeat] More body.",

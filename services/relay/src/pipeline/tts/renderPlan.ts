@@ -1,4 +1,5 @@
 import type { ModuleBridges } from "@narrio/shared";
+import { extractModuleProseBlocks } from "./ssmlFormatter.js";
 
 export type TtsRenderSegmentKind = "narration" | "sfx";
 
@@ -79,10 +80,10 @@ function toSfxSegment(rawName: string, rawValue: string | undefined): TtsRenderS
 }
 
 function joinSources(input: PlanTtsRenderSegmentsInput): string {
-  return [input.bridges.intro, input.moduleNmd, input.bridges.outro]
-    .map((part) => part?.trim() ?? "")
-    .filter(Boolean)
-    .join("\n\n");
+  const intro = input.bridges.intro?.trim() ?? "";
+  const outro = input.bridges.outro?.trim() ?? "";
+  const cleanBody = extractModuleProseBlocks(input.moduleNmd).join("\n\n").trim();
+  return [intro, cleanBody, outro].filter(Boolean).join("\n\n");
 }
 
 function normalizeBracketName(value: string): string {

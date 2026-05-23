@@ -145,11 +145,11 @@ function ModuleRuntime({
             </div>
           </div>
 
-          {module.audio ? (
+          {module.audio && playback.audioSrc ? (
             <audio
               ref={playback.audioRef}
               preload="metadata"
-              src={module.audio.url}
+              src={playback.audioSrc}
               onLoadedMetadata={playback.onLoadedMetadata}
               onTimeUpdate={playback.onTimeUpdate}
               onEnded={playback.onEnded}
