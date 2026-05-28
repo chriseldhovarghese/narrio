@@ -1,4 +1,4 @@
-import { Chrome, Lock, Mail, Sparkles, UserPlus, X } from "lucide-react";
+import { Chrome, Lock, Mail, UserPlus, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../../hooks/useAuth.js";
 import "./auth.css";
@@ -102,7 +102,7 @@ export function AuthModal({ open, mode, onClose, onModeChange }: AuthModalProps)
         </button>
 
         <div className="auth-card__mark" aria-hidden="true">
-          <Sparkles size={18} strokeWidth={1.8} />
+          <span className="auth-card__mark-core" />
         </div>
         <p className="auth-card__eyebrow">Narrio Studio</p>
         <h2 id="auth-modal-title">{title}</h2>

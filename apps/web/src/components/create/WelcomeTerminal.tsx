@@ -1,4 +1,4 @@
-import { ArrowUp, BookOpen, FileText, Paperclip, Sparkles } from "lucide-react";
+import { ArrowUp, BookOpen, FileText, Moon, Paperclip } from "lucide-react";
 import { useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 
 interface WelcomeTerminalProps {
@@ -156,7 +156,7 @@ export function WelcomeTerminal({
           Cozy mystery
         </button>
         <button type="button" onClick={() => handlePromptClick("A gentle bedtime adventure about two friends crossing a moonlit garden.")}>
-          <Sparkles size={14} strokeWidth={1.7} aria-hidden="true" />
+          <Moon size={14} strokeWidth={1.7} aria-hidden="true" />
           Bedtime quest
         </button>
         <button type="button" onClick={handleAttachClick}>

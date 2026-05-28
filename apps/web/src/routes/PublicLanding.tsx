@@ -3,6 +3,7 @@ import {
   ArrowRight,
   AudioLines,
   BookOpen,
+  CheckCircle2,
   FileText,
   Headphones,
   Layers3,
@@ -11,7 +12,6 @@ import {
   PenLine,
   Play,
   ShieldCheck,
-  Sparkles,
   Volume2,
   Wand2,
   type LucideIcon
@@ -65,24 +65,24 @@ const workflow = [
   { label: "04", title: "Publish when ready", copy: "Send approved stories into an organized playback collection." }
 ];
 
-const visualTiles = [
+const studioPanels: Array<{ icon: LucideIcon; title: string; meta: string; copy: string }> = [
   {
-    title: "World texture",
-    copy: "Atmospheric scenes for story hooks.",
-    src: "https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=900&q=82",
-    alt: "A cinematic night mountain sky with stars."
+    icon: FileText,
+    title: "Manuscript intake",
+    meta: "PDF EPUB TXT",
+    copy: "Long drafts enter as workable sections instead of one fragile block."
   },
   {
-    title: "Manuscript flow",
-    copy: "Book-length imports become workable modules.",
-    src: "https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?auto=format&fit=crop&w=900&q=82",
-    alt: "Books arranged on a warm library table."
+    icon: Wand2,
+    title: "Agent shaping",
+    meta: "Scene logic",
+    copy: "The chat agent keeps structure, pacing, and edits visible before publishing."
   },
   {
-    title: "Journey mood",
-    copy: "Narration, pacing, and chapter identity stay visible.",
-    src: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=900&q=82",
-    alt: "A dramatic outdoor landscape at golden hour."
+    icon: AudioLines,
+    title: "Voice review",
+    meta: "Syntax pass",
+    copy: "Performance cues can be inspected and changed before library handoff."
   }
 ];
 
@@ -92,6 +92,8 @@ const previewLines = [
   "[whisper] The map was still breathing.",
   "[pause 0.6s] Then the house answered."
 ];
+
+const cueChips = ["warm narrator", "scene pause", "soft whisper", "bright reveal"];
 
 export function PublicLanding({ onAuthRequired }: PublicLandingProps) {
   const requestSignup = () => onAuthRequired("signup");
@@ -131,10 +133,7 @@ export function PublicLanding({ onAuthRequired }: PublicLandingProps) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
         >
-          <p className="landing-kicker">
-            <Sparkles size={14} strokeWidth={1.8} aria-hidden="true" />
-            AI story studio for narrated worlds
-          </p>
+          <p className="landing-kicker">Narrio creation system</p>
           <h1 id="landing-title">Create listening stories that feel finished before they reach the library.</h1>
           <p className="landing-hero__lead">
             Narrio turns prompts, drafts, and full manuscripts into editable story sessions with narration syntax,
@@ -303,66 +302,143 @@ export function PublicLanding({ onAuthRequired }: PublicLandingProps) {
         </motion.div>
       </section>
 
-      <section className="landing-section landing-section--visuals" aria-labelledby="visuals-title">
-        <div className="landing-section__intro">
-          <p className="landing-eyebrow">Visual Direction</p>
-          <h2 id="visuals-title">Designed around cinematic story matter, not empty app chrome.</h2>
-        </div>
+      <section className="landing-section landing-section--orchestration" id="studio" aria-labelledby="studio-title">
+        <motion.div
+          className="landing-orchestration"
+          initial={{ opacity: 0, y: 30 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: "-120px" }}
+          transition={{ duration: 0.68, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <div className="landing-orchestration__copy">
+            <p className="landing-eyebrow">Creation Pipeline</p>
+            <h2 id="studio-title">A glass control room for drafts, chapters, and narration decisions.</h2>
+            <p>
+              The lower half of the product should feel like a working studio, not a gallery. Every panel shows where
+              a story is in the process and what can still be changed.
+            </p>
+          </div>
 
-        <div className="landing-photo-grid">
-          {visualTiles.map((tile, index) => (
-            <motion.figure
-              className="landing-photo"
-              key={tile.title}
-              initial={{ opacity: 0, y: 26 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-120px" }}
-              transition={{ delay: index * 0.08, duration: 0.62, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <img src={tile.src} alt={tile.alt} loading="lazy" />
-              <figcaption>
-                <strong>{tile.title}</strong>
-                <span>{tile.copy}</span>
-              </figcaption>
-            </motion.figure>
-          ))}
-        </div>
+          <div className="landing-orchestration__deck" aria-label="Narrio pipeline mockup">
+            <span className="landing-orchestration__orb landing-orchestration__orb--one" aria-hidden="true" />
+            <span className="landing-orchestration__orb landing-orchestration__orb--two" aria-hidden="true" />
+            <div className="landing-orchestration__timeline" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </div>
+            {studioPanels.map((panel, index) => (
+              <motion.article
+                className="landing-system-card"
+                key={panel.title}
+                initial={{ opacity: 0, y: 22, scale: 0.98 }}
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: true, margin: "-110px" }}
+                transition={{ delay: index * 0.08, duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+              >
+                <span className="landing-system-card__icon">
+                  <panel.icon size={18} strokeWidth={1.8} aria-hidden="true" />
+                </span>
+                <div>
+                  <small>{panel.meta}</small>
+                  <h3>{panel.title}</h3>
+                  <p>{panel.copy}</p>
+                </div>
+              </motion.article>
+            ))}
+          </div>
+        </motion.div>
       </section>
 
       <section className="landing-section landing-section--voices" id="voices" aria-labelledby="voices-title">
-        <div className="landing-voice-card">
-          <div>
+        <motion.div
+          className="landing-voice-card"
+          initial={{ opacity: 0, y: 30 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: "-120px" }}
+          transition={{ duration: 0.68, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <div className="landing-voice-card__copy">
             <p className="landing-eyebrow">Narration Syntax</p>
             <h2 id="voices-title">Review performance cues before the story leaves create mode.</h2>
             <p>
               The agent can show the final listening syntax first, then publish only after the creator asks for the
               library handoff.
             </p>
+            <div className="landing-cue-row" aria-label="Voice cue examples">
+              {cueChips.map((cue) => (
+                <span key={cue}>{cue}</span>
+              ))}
+            </div>
           </div>
 
-          <div className="landing-code-preview" aria-label="Narration preview">
-            <div className="landing-code-preview__mast">
-              <Mic2 size={16} strokeWidth={1.8} aria-hidden="true" />
-              <span>Preview pass</span>
+          <div className="landing-voice-lab" aria-label="Narration preview">
+            <span className="landing-voice-lab__liquid" aria-hidden="true" />
+            <div className="landing-voice-lab__header">
+              <div>
+                <Mic2 size={16} strokeWidth={1.8} aria-hidden="true" />
+                <span>Preview pass</span>
+              </div>
+              <small>Editable</small>
             </div>
-            {previewLines.map((line) => (
-              <code key={line}>{line}</code>
-            ))}
+            <div className="landing-voice-wave" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+            </div>
+            <div className="landing-code-preview">
+              {previewLines.map((line, index) => (
+                <motion.code
+                  key={line}
+                  initial={{ opacity: 0, x: 14 }}
+                  whileInView={{ opacity: 1, x: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ delay: 0.18 + index * 0.07, duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+                >
+                  {line}
+                </motion.code>
+              ))}
+            </div>
           </div>
-        </div>
+        </motion.div>
       </section>
 
       <section className="landing-final" aria-labelledby="final-title">
-        <p className="landing-eyebrow">Start From The First Line</p>
-        <h2 id="final-title">Turn the next story idea into a playable world.</h2>
-        <div className="landing-final__actions">
-          <button type="button" className="landing-button landing-button--primary" onClick={requestSignup}>
-            Create an account
-            <ArrowRight size={16} strokeWidth={1.9} aria-hidden="true" />
-          </button>
-          <button type="button" className="landing-button landing-button--glass" onClick={requestLogin}>
-            I already have one
-          </button>
+        <div className="landing-final__copy">
+          <p className="landing-eyebrow">Ready Studio</p>
+          <h2 id="final-title">Open a session and keep control until the final handoff.</h2>
+          <p>
+            Start privately, review the generated result, adjust the narration syntax, then send it to the library only
+            when it feels right.
+          </p>
+          <div className="landing-final__actions">
+            <button type="button" className="landing-button landing-button--primary" onClick={requestSignup}>
+              Create an account
+              <ArrowRight size={16} strokeWidth={1.9} aria-hidden="true" />
+            </button>
+            <button type="button" className="landing-button landing-button--glass" onClick={requestLogin}>
+              I already have one
+            </button>
+          </div>
+        </div>
+        <div className="landing-final__dock" aria-label="Final workflow preview">
+          <span className="landing-final__pulse" aria-hidden="true" />
+          <div>
+            <CheckCircle2 size={16} strokeWidth={1.8} aria-hidden="true" />
+            <span>Final review visible</span>
+          </div>
+          <div>
+            <AudioLines size={16} strokeWidth={1.8} aria-hidden="true" />
+            <span>Voice syntax editable</span>
+          </div>
+          <div>
+            <Library size={16} strokeWidth={1.8} aria-hidden="true" />
+            <span>Library handoff on request</span>
+          </div>
         </div>
       </section>
 
